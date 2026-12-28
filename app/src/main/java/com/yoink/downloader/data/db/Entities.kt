@@ -34,20 +34,29 @@ data class DownloadEntity(
     val useAria2c: Boolean = false,
     val filenameTemplate: String = "%(title).180B.%(ext)s",
     val customArgs: String = "",
+    val lastPositionMs: Long = 0L,
+    val lastPlayedAt: Long? = null,
+    val playCount: Int = 0,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
 ) {
     val parsedStatus: DownloadStatus
         get() = runCatching { DownloadStatus.valueOf(status) }.getOrDefault(DownloadStatus.QUEUED)
+
+    val isReelOrShort: Boolean
+        get() {
+            val lower = "${platform.lowercase()} ${url.lowercase()}"
+            return lower.contains("reel") || lower.contains("short")
+        }
 }
 
 @Entity(tableName = "profiles")
 data class ProfileEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
-    val mediaKind: String, // VIDEO or AUDIO
-    val maxHeight: Int?, // null = best available
-    val container: String, // mp4, mkv, webm, m4a, mp3, opus, wav
+    val mediaKind: String,
+    val maxHeight: Int?,
+    val container: String,
     val embedMetadata: Boolean = true,
     val embedThumbnail: Boolean = true,
     val embedSubtitles: Boolean = false,
@@ -61,4 +70,34 @@ data class CommandTemplateEntity(
     val args: String,
     val description: String,
     val isBuiltIn: Boolean = false,
+)
+
+@Entity(tableName = "playlists")
+data class PlaylistEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val description: String = "",
+    val coverArtworkUrl: String? = null,
+    val createdAt: Long = System.currentTimeMillis(),
+)
+
+@Entity(
+    tableName = "playlist_items",
+    primaryKeys = ["playlistId", "downloadId"],
+)
+data class PlaylistItemEntity(
+    val playlistId: Long,
+    val downloadId: String,
+    val position: Int = 0,
+    val addedAt: Long = System.currentTimeMillis(),
+)
+
+@Entity(tableName = "lyrics")
+data class LyricsEntity(
+    @PrimaryKey val downloadId: String,
+    val syncedLrc: String? = null,
+    val plainText: String? = null,
+    val source: String = "manual", // embedded, sidecar, imported, lrclib, manual
+    val offsetMs: Long = 0L,
+    val updatedAt: Long = System.currentTimeMillis(),
 )

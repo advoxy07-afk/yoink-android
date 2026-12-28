@@ -3,12 +3,14 @@ package com.yoink.downloader.data.settings
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.yoink.downloader.core.AudioFormat
 import com.yoink.downloader.core.VideoContainer
+import com.yoink.downloader.designsystem.AccentPreset
 import com.yoink.downloader.designsystem.ThemeMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -16,10 +18,14 @@ import kotlinx.coroutines.flow.map
 private val Context.yoinkDataStore by preferencesDataStore(name = "yoink_settings")
 
 data class YoinkSettings(
+    // Appearance
     val themeMode: ThemeMode = ThemeMode.DARK,
-    val dynamicColor: Boolean = false,
+    val accentPreset: AccentPreset = AccentPreset.LAVENDER,
+    val artworkBackgroundEffects: Boolean = true,
+    // General
     val clipboardSuggestions: Boolean = true,
     val hapticsEnabled: Boolean = true,
+    // Downloads
     val defaultVideoContainer: VideoContainer = VideoContainer.MP4,
     val defaultAudioFormat: AudioFormat = AudioFormat.M4A,
     val maxConcurrentDownloads: Int = 2,
@@ -36,14 +42,25 @@ data class YoinkSettings(
     val useNightlyChannel: Boolean = true,
     val lastEngineUpdateCheckMs: Long = 0L,
     val cachedYtDlpVersion: String = "",
-    val advancedMode: Boolean = false,
+    // Playback
+    val defaultPlaybackSpeed: Float = 1.0f,
+    val resumePlayback: Boolean = true,
+    val backgroundPlayback: Boolean = true,
+    val defaultLyricsMode: Boolean = false,
+    // Lyrics
+    val lyricsEnabled: Boolean = true,
+    val autoLyricsSearch: Boolean = true,
+    val lyricsFontSizeSp: Float = 24f,
+    val lyricsAutoScroll: Boolean = true,
+    val lyricsOffsetMs: Long = 0L,
 )
 
 class YoinkSettingsStore(private val context: Context) {
 
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
-        val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
+        val ACCENT_PRESET = stringPreferencesKey("accent_preset")
+        val ARTWORK_BG = booleanPreferencesKey("artwork_bg")
         val CLIPBOARD_SUGGESTIONS = booleanPreferencesKey("clipboard_suggestions")
         val HAPTICS = booleanPreferencesKey("haptics")
         val VIDEO_CONTAINER = stringPreferencesKey("video_container")
@@ -62,23 +79,28 @@ class YoinkSettingsStore(private val context: Context) {
         val USE_NIGHTLY = booleanPreferencesKey("use_nightly")
         val LAST_UPDATE_CHECK = longPreferencesKey("last_update_check")
         val YTDLP_VERSION = stringPreferencesKey("ytdlp_version")
-        val ADVANCED_MODE = booleanPreferencesKey("advanced_mode")
+
+        val PLAYBACK_SPEED = floatPreferencesKey("playback_speed")
+        val RESUME_PLAYBACK = booleanPreferencesKey("resume_playback")
+        val BACKGROUND_PLAYBACK = booleanPreferencesKey("background_playback")
+        val DEFAULT_LYRICS_MODE = booleanPreferencesKey("default_lyrics_mode")
+
+        val LYRICS_ENABLED = booleanPreferencesKey("lyrics_enabled")
+        val AUTO_LYRICS_SEARCH = booleanPreferencesKey("auto_lyrics_search")
+        val LYRICS_FONT_SIZE = floatPreferencesKey("lyrics_font_size")
+        val LYRICS_AUTO_SCROLL = booleanPreferencesKey("lyrics_auto_scroll")
+        val LYRICS_OFFSET_MS = longPreferencesKey("lyrics_offset_ms")
     }
 
     val settingsFlow: Flow<YoinkSettings> = context.yoinkDataStore.data.map { p ->
         YoinkSettings(
-            themeMode = runCatching {
-                ThemeMode.valueOf(p[Keys.THEME_MODE] ?: ThemeMode.DARK.name)
-            }.getOrDefault(ThemeMode.DARK),
-            dynamicColor = p[Keys.DYNAMIC_COLOR] ?: false,
+            themeMode = runCatching { ThemeMode.valueOf(p[Keys.THEME_MODE] ?: ThemeMode.DARK.name) }.getOrDefault(ThemeMode.DARK),
+            accentPreset = runCatching { AccentPreset.valueOf(p[Keys.ACCENT_PRESET] ?: AccentPreset.LAVENDER.name) }.getOrDefault(AccentPreset.LAVENDER),
+            artworkBackgroundEffects = p[Keys.ARTWORK_BG] ?: true,
             clipboardSuggestions = p[Keys.CLIPBOARD_SUGGESTIONS] ?: true,
             hapticsEnabled = p[Keys.HAPTICS] ?: true,
-            defaultVideoContainer = runCatching {
-                VideoContainer.valueOf(p[Keys.VIDEO_CONTAINER] ?: VideoContainer.MP4.name)
-            }.getOrDefault(VideoContainer.MP4),
-            defaultAudioFormat = runCatching {
-                AudioFormat.valueOf(p[Keys.AUDIO_FORMAT] ?: AudioFormat.M4A.name)
-            }.getOrDefault(AudioFormat.M4A),
+            defaultVideoContainer = runCatching { VideoContainer.valueOf(p[Keys.VIDEO_CONTAINER] ?: VideoContainer.MP4.name) }.getOrDefault(VideoContainer.MP4),
+            defaultAudioFormat = runCatching { AudioFormat.valueOf(p[Keys.AUDIO_FORMAT] ?: AudioFormat.M4A.name) }.getOrDefault(AudioFormat.M4A),
             maxConcurrentDownloads = (p[Keys.MAX_CONCURRENCY] ?: 2).coerceIn(1, 3),
             embedMetadata = p[Keys.EMBED_METADATA] ?: true,
             embedThumbnail = p[Keys.EMBED_THUMBNAIL] ?: true,
@@ -93,29 +115,40 @@ class YoinkSettingsStore(private val context: Context) {
             useNightlyChannel = p[Keys.USE_NIGHTLY] ?: true,
             lastEngineUpdateCheckMs = p[Keys.LAST_UPDATE_CHECK] ?: 0L,
             cachedYtDlpVersion = p[Keys.YTDLP_VERSION] ?: "",
-            advancedMode = p[Keys.ADVANCED_MODE] ?: false,
+            defaultPlaybackSpeed = (p[Keys.PLAYBACK_SPEED] ?: 1.0f).coerceIn(0.5f, 2.0f),
+            resumePlayback = p[Keys.RESUME_PLAYBACK] ?: true,
+            backgroundPlayback = p[Keys.BACKGROUND_PLAYBACK] ?: true,
+            defaultLyricsMode = p[Keys.DEFAULT_LYRICS_MODE] ?: false,
+            lyricsEnabled = p[Keys.LYRICS_ENABLED] ?: true,
+            autoLyricsSearch = p[Keys.AUTO_LYRICS_SEARCH] ?: true,
+            lyricsFontSizeSp = (p[Keys.LYRICS_FONT_SIZE] ?: 24f).coerceIn(16f, 34f),
+            lyricsAutoScroll = p[Keys.LYRICS_AUTO_SCROLL] ?: true,
+            lyricsOffsetMs = p[Keys.LYRICS_OFFSET_MS] ?: 0L,
         )
     }
 
     suspend fun setThemeMode(mode: ThemeMode) = update { it[Keys.THEME_MODE] = mode.name }
-    suspend fun setDynamicColor(enabled: Boolean) = update { it[Keys.DYNAMIC_COLOR] = enabled }
+    suspend fun setAccentPreset(accent: AccentPreset) = update { it[Keys.ACCENT_PRESET] = accent.name }
+    suspend fun setArtworkBackground(enabled: Boolean) = update { it[Keys.ARTWORK_BG] = enabled }
     suspend fun setClipboardSuggestions(enabled: Boolean) = update { it[Keys.CLIPBOARD_SUGGESTIONS] = enabled }
-    suspend fun setHaptics(enabled: Boolean) = update { it[Keys.HAPTICS] = enabled }
     suspend fun setVideoContainer(c: VideoContainer) = update { it[Keys.VIDEO_CONTAINER] = c.name }
     suspend fun setAudioFormat(a: AudioFormat) = update { it[Keys.AUDIO_FORMAT] = a.name }
     suspend fun setMaxConcurrency(n: Int) = update { it[Keys.MAX_CONCURRENCY] = n.coerceIn(1, 3) }
     suspend fun setEmbedMetadata(enabled: Boolean) = update { it[Keys.EMBED_METADATA] = enabled }
     suspend fun setEmbedThumbnail(enabled: Boolean) = update { it[Keys.EMBED_THUMBNAIL] = enabled }
     suspend fun setEmbedSubtitles(enabled: Boolean) = update { it[Keys.EMBED_SUBTITLES] = enabled }
-    suspend fun setSubtitleLanguage(lang: String) = update { it[Keys.SUBTITLE_LANG] = lang.trim().ifBlank { "en" } }
-    suspend fun setAutoCaptions(enabled: Boolean) = update { it[Keys.AUTO_CAPTIONS] = enabled }
-    suspend fun setFilenameTemplate(t: String) = update { it[Keys.FILENAME_TEMPLATE] = t.trim().ifBlank { "%(title).180B.%(ext)s" } }
-    suspend fun setCustomOutputDir(path: String) = update { it[Keys.OUTPUT_DIR] = path.trim() }
     suspend fun setWifiOnly(enabled: Boolean) = update { it[Keys.WIFI_ONLY] = enabled }
-    suspend fun setAutoRetry(n: Int) = update { it[Keys.AUTO_RETRY] = n.coerceIn(0, 3) }
     suspend fun setUseAria2c(enabled: Boolean) = update { it[Keys.USE_ARIA2C] = enabled }
     suspend fun setUseNightly(enabled: Boolean) = update { it[Keys.USE_NIGHTLY] = enabled }
-    suspend fun setAdvancedMode(enabled: Boolean) = update { it[Keys.ADVANCED_MODE] = enabled }
+    suspend fun setPlaybackSpeed(speed: Float) = update { it[Keys.PLAYBACK_SPEED] = speed.coerceIn(0.5f, 2.0f) }
+    suspend fun setResumePlayback(enabled: Boolean) = update { it[Keys.RESUME_PLAYBACK] = enabled }
+    suspend fun setBackgroundPlayback(enabled: Boolean) = update { it[Keys.BACKGROUND_PLAYBACK] = enabled }
+    suspend fun setDefaultLyricsMode(enabled: Boolean) = update { it[Keys.DEFAULT_LYRICS_MODE] = enabled }
+    suspend fun setLyricsEnabled(enabled: Boolean) = update { it[Keys.LYRICS_ENABLED] = enabled }
+    suspend fun setAutoLyricsSearch(enabled: Boolean) = update { it[Keys.AUTO_LYRICS_SEARCH] = enabled }
+    suspend fun setLyricsFontSize(sp: Float) = update { it[Keys.LYRICS_FONT_SIZE] = sp.coerceIn(16f, 34f) }
+    suspend fun setLyricsAutoScroll(enabled: Boolean) = update { it[Keys.LYRICS_AUTO_SCROLL] = enabled }
+    suspend fun setLyricsOffsetMs(offset: Long) = update { it[Keys.LYRICS_OFFSET_MS] = offset }
     suspend fun recordEngineVersion(version: String) = update {
         it[Keys.YTDLP_VERSION] = version
         it[Keys.LAST_UPDATE_CHECK] = System.currentTimeMillis()

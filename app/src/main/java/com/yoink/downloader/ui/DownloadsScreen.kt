@@ -1,13 +1,13 @@
 package com.yoink.downloader.ui
 
+import android.content.Intent
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -17,24 +17,25 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.Cancel
-import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Downloading
 import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.VideoLibrary
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -42,24 +43,56 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.yoink.downloader.core.DownloadStatus
 import com.yoink.downloader.core.Formatters
 import com.yoink.downloader.data.db.DownloadEntity
-import com.yoink.downloader.designsystem.YoinkBadge
+import com.yoink.downloader.designsystem.YoinkArtwork
 import com.yoink.downloader.designsystem.YoinkColors
+import com.yoink.downloader.designsystem.YoinkPill
 import com.yoink.downloader.designsystem.YoinkProgressBar
 import com.yoink.downloader.designsystem.YoinkStateMessage
 import com.yoink.downloader.storage.StorageHelper
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DownloadsScreen(
+fun DownloadsSheet(
     downloads: List<DownloadEntity>,
+    onDismiss: () -> Unit,
+    onPlayItem: (DownloadEntity) -> Unit,
+    onCancel: (String) -> Unit,
+    onRetry: (String) -> Unit,
+    onDelete: (String) -> Unit,
+    onClearCompleted: () -> Unit,
+    onClearFailed: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.background,
+    ) {
+        DownloadsContent(
+            downloads = downloads,
+            onPlayItem = { item ->
+                onDismiss()
+                onPlayItem(item)
+            },
+            onCancel = onCancel,
+            onRetry = onRetry,
+            onDelete = onDelete,
+            onClearCompleted = onClearCompleted,
+            onClearFailed = onClearFailed,
+        )
+    }
+}
+
+@Composable
+private fun DownloadsContent(
+    downloads: List<DownloadEntity>,
+    onPlayItem: (DownloadEntity) -> Unit,
     onCancel: (String) -> Unit,
     onRetry: (String) -> Unit,
     onDelete: (String) -> Unit,
@@ -85,17 +118,21 @@ fun DownloadsScreen(
         else -> failed
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 24.dp),
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 14.dp),
+                .padding(horizontal = 20.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = "Downloads",
-                style = MaterialTheme.typography.headlineMedium,
+                style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onBackground,
             )
             if (selectedTab == 2 && completed.isNotEmpty()) {
@@ -132,35 +169,28 @@ fun DownloadsScreen(
 
         if (currentList.isEmpty()) {
             val (icon, title, subtitle) = when (selectedTab) {
-                0 -> Triple(Icons.Rounded.Downloading, "Nothing running", "Active transfers will show live speed, progress, and ETA here.")
-                1 -> Triple(Icons.Rounded.Downloading, "Queue is empty", "Add multiple links or playlists and they'll line up cleanly.")
-                2 -> Triple(Icons.Rounded.DownloadDone, "No completed downloads", "Finished files are saved in Downloads/YOINK.")
+                0 -> Triple(Icons.Rounded.Downloading, "Nothing running", "Live progress, speed, and ETA appear here.")
+                1 -> Triple(Icons.Rounded.Downloading, "Queue is empty", "Add links or playlists and they'll line up cleanly.")
+                2 -> Triple(Icons.Rounded.DownloadDone, "No completed downloads", "Saved files appear in your Library.")
                 else -> Triple(Icons.Rounded.ErrorOutline, "All clean", "No failed or canceled downloads.")
             }
             YoinkStateMessage(icon = icon, title = title, subtitle = subtitle)
         } else {
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 items(currentList, key = { it.id }) { item ->
-                    DownloadCard(
+                    DownloadRowCard(
                         entity = item,
+                        onPlay = { onPlayItem(item) },
                         onCancel = { onCancel(item.id) },
                         onRetry = { onRetry(item.id) },
                         onDelete = { onDelete(item.id) },
-                        onOpen = {
-                            item.filePath?.let { path ->
-                                StorageHelper.createOpenFileIntent(context, path)?.let {
-                                    runCatching { context.startActivity(it) }
-                                }
-                            }
-                        },
                         onShare = {
                             item.filePath?.let { path ->
                                 StorageHelper.createShareFileIntent(context, path)?.let {
-                                    runCatching { context.startActivity(android.content.Intent.createChooser(it, "Share media")) }
+                                    runCatching { context.startActivity(Intent.createChooser(it, "Share media")) }
                                 }
                             }
                         },
@@ -172,12 +202,12 @@ fun DownloadsScreen(
 }
 
 @Composable
-private fun DownloadCard(
+private fun DownloadRowCard(
     entity: DownloadEntity,
+    onPlay: () -> Unit,
     onCancel: () -> Unit,
     onRetry: () -> Unit,
     onDelete: () -> Unit,
-    onOpen: () -> Unit,
     onShare: () -> Unit,
 ) {
     val status = entity.parsedStatus
@@ -185,7 +215,9 @@ private fun DownloadCard(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = status == DownloadStatus.COMPLETED, onClick = onPlay),
     ) {
         Column(
             modifier = Modifier.padding(12.dp),
@@ -195,34 +227,13 @@ private fun DownloadCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(width = 76.dp, height = 48.dp)
-                        .clip(RoundedCornerShape(10.dp)),
-                ) {
-                    if (!entity.thumbnailUrl.isNullOrBlank()) {
-                        AsyncImage(
-                            model = entity.thumbnailUrl,
-                            contentDescription = entity.title,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    } else {
-                        Surface(
-                            color = MaterialTheme.colorScheme.surfaceVariant,
-                            modifier = Modifier.fillMaxSize(),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    if (entity.mediaKind == "AUDIO") Icons.Rounded.AudioFile else Icons.Rounded.VideoLibrary,
-                                    null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-                        }
-                    }
-                }
+                YoinkArtwork(
+                    url = entity.thumbnailUrl,
+                    contentDescription = entity.title,
+                    isAudio = entity.mediaKind == "AUDIO",
+                    modifier = Modifier.size(width = 68.dp, height = 44.dp),
+                    cornerRadius = 10.dp,
+                )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = entity.title,
@@ -233,10 +244,10 @@ private fun DownloadCard(
                     )
                     Spacer(Modifier.height(3.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        YoinkBadge(entity.formatLabel)
+                        YoinkPill(entity.formatLabel)
                         val size = entity.fileSizeBytes ?: entity.estimatedBytes
                         if (size != null && size > 0) {
-                            YoinkBadge(Formatters.formatBytes(size))
+                            YoinkPill(Formatters.formatBytes(size))
                         }
                     }
                 }
@@ -289,15 +300,15 @@ private fun DownloadCard(
                     }
                     DownloadStatus.COMPLETED -> {
                         if (!entity.filePath.isNullOrBlank()) {
-                            IconButton(onClick = onOpen) {
-                                Icon(Icons.Rounded.OpenInNew, contentDescription = "Open file")
+                            IconButton(onClick = onPlay) {
+                                Icon(Icons.Rounded.PlayArrow, contentDescription = "Play in YOINK", tint = MaterialTheme.colorScheme.primary)
                             }
                             IconButton(onClick = onShare) {
                                 Icon(Icons.Rounded.Share, contentDescription = "Share file")
                             }
                         }
                         IconButton(onClick = onDelete) {
-                            Icon(Icons.Rounded.Delete, contentDescription = "Delete entry", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete entry", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                     DownloadStatus.FAILED, DownloadStatus.CANCELED -> {
@@ -305,7 +316,7 @@ private fun DownloadCard(
                             Icon(Icons.Rounded.Refresh, contentDescription = "Retry", tint = MaterialTheme.colorScheme.primary)
                         }
                         IconButton(onClick = onDelete) {
-                            Icon(Icons.Rounded.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }

@@ -9,6 +9,7 @@ import com.yoink.downloader.core.RecommendationKind
 import com.yoink.downloader.core.UrlUtils
 import com.yoink.downloader.core.VideoContainer
 import com.yoink.downloader.core.YtDlpFormat
+import com.yoink.downloader.lyrics.LrcParser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -58,5 +59,52 @@ class YoinkCoreTests {
         assertEquals("1:01:05", Formatters.formatDuration(3665))
         assertEquals("2m 5s", Formatters.formatEta(125))
         assertEquals("4K", Formatters.resolutionBadge(2160))
+    }
+
+    @Test
+    fun parsesSyncedLrcWithMultiTimestampsOffsetAndUnicode() {
+        val raw = """
+            [ti:Barsaat]
+            [ar:Banjaare]
+            [offset:+500]
+            [00:10.00]First line <00:10.40>hello
+            [00:20.50][01:05.25]Chorus में बारिश
+            [00:99.00]Invalid second ignored
+        """.trimIndent()
+
+        val parsed = LrcParser.parse(raw)
+        assertTrue(parsed.isSynced)
+        assertEquals("Barsaat", parsed.title)
+        assertEquals("Banjaare", parsed.artist)
+        assertEquals(500L, parsed.offsetMs)
+        assertEquals(3, parsed.lines.size)
+        assertEquals("First line hello", parsed.lines[0].text)
+        assertEquals(10_000L, parsed.lines[0].timestampMs)
+        assertEquals("Chorus में बारिश", parsed.lines[1].text)
+        assertEquals(20_500L, parsed.lines[1].timestampMs)
+        assertEquals(65_250L, parsed.lines[2].timestampMs)
+
+        // Binary search honors offsetMs (+500ms)
+        assertEquals(-1, parsed.activeIndex(9_000L))
+        assertEquals(0, parsed.activeIndex(9_600L))
+        assertEquals(1, parsed.activeIndex(20_100L))
+        assertEquals(2, parsed.activeIndex(65_000L))
+        assertEquals(1, parsed.activeIndex(65_000L, extraOffsetMs = -1000L))
+    }
+
+    @Test
+    fun fallsBackToPlainTextWhenNoTimestampsExist() {
+        val plain = LrcParser.parse("Line one\n\nLine two\nLine three")
+        assertFalse(plain.isSynced)
+        assertEquals(3, plain.lines.size)
+        assertEquals(-1, plain.activeIndex(5_000L))
+        assertEquals("Line one\nLine two\nLine three", plain.plainText)
+    }
+
+    @Test
+    fun handlesEmptyOrBlankLyrics() {
+        val empty = LrcParser.parse("   \n  ")
+        assertFalse(empty.isSynced)
+        assertTrue(empty.lines.isEmpty())
     }
 }

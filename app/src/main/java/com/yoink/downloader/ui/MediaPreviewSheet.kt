@@ -57,7 +57,7 @@ import com.yoink.downloader.core.MediaKind
 import com.yoink.downloader.core.MediaPreview
 import com.yoink.downloader.core.RecommendationKind
 import com.yoink.downloader.data.settings.YoinkSettings
-import com.yoink.downloader.designsystem.YoinkBadge
+import com.yoink.downloader.designsystem.YoinkPill
 import com.yoink.downloader.designsystem.YoinkColors
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -125,16 +125,16 @@ fun MediaPreviewSheet(
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        YoinkBadge(
+                        YoinkPill(
                             text = preview.platform,
                             containerColor = MaterialTheme.colorScheme.primaryContainer,
                             contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                         )
                         if (preview.durationSeconds > 0) {
-                            YoinkBadge(Formatters.formatDuration(preview.durationSeconds))
+                            YoinkPill(Formatters.formatDuration(preview.durationSeconds))
                         }
                         if (preview.isPlaylist) {
-                            YoinkBadge("${preview.playlistEntries.size} items")
+                            YoinkPill("${preview.playlistEntries.size} items")
                         }
                     }
 
@@ -286,7 +286,7 @@ fun MediaPreviewSheet(
                                     color = MaterialTheme.colorScheme.onSurface,
                                 )
                                 if (choice.recommendation != RecommendationKind.CUSTOM) {
-                                    YoinkBadge(
+                                    YoinkPill(
                                         text = choice.recommendation.badge,
                                         containerColor = if (choice.recommendation == RecommendationKind.RECOMMENDED) {
                                             MaterialTheme.colorScheme.primary

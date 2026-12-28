@@ -6,6 +6,8 @@ import com.yoink.downloader.data.settings.YoinkSettingsStore
 import com.yoink.downloader.downloader.DownloadQueueManager
 import com.yoink.downloader.downloader.YoinkEngine
 import com.yoink.downloader.downloader.YoinkNotifications
+import com.yoink.downloader.lyrics.LyricsRepository
+import com.yoink.downloader.playback.YoinkPlaybackController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -25,6 +27,10 @@ class YoinkApp : Application() {
         private set
     lateinit var queueManager: DownloadQueueManager
         private set
+    lateinit var playbackController: YoinkPlaybackController
+        private set
+    lateinit var lyricsRepository: LyricsRepository
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -38,6 +44,11 @@ class YoinkApp : Application() {
             downloadDao = database.downloadDao(),
             settingsStore = settingsStore,
         )
+        playbackController = YoinkPlaybackController(
+            context = this,
+            downloadDao = database.downloadDao(),
+        )
+        lyricsRepository = LyricsRepository(database.lyricsDao())
 
         appScope.launch {
             YoinkDatabase.seedDefaultsIfEmpty(database)
@@ -52,8 +63,6 @@ class YoinkApp : Application() {
                 settingsStore.recordEngineVersion(currentVersion)
             }
 
-            // Silently update yt-dlp after init (never racing YoutubeDL.init) once every 24h
-            // or whenever the bundled version is from before the app was last updated.
             val stale = System.currentTimeMillis() - settings.lastEngineUpdateCheckMs > AUTO_UPDATE_INTERVAL_MS
             val needsFirstUpdate = settings.cachedYtDlpVersion.isBlank() || stale
             if (engine.health.value.ytDlpReady && needsFirstUpdate) {

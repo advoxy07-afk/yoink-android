@@ -75,15 +75,24 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.1-build.${{ github.run_number }}
-          name: YOINK v1.0.1 (Build ${{ github.run_number }})
+          tag_name: v2.0.0-build.${{ github.run_number }}
+          name: YOINK v2.0.0 (Build ${{ github.run_number }})
           body: |
-            Automated build of **YOINK** (`com.yoink.downloader`) — *SEE IT. YOINK IT.*
+            Automated build of **YOINK v2.0.0** (`com.yoink.downloader`) — *Your media. Your way.*
 
+            ### What's new in v2.0.0
+            - **Complete UI/UX Redesign** — Apple-inspired dark-first theme (`#08090D`, AMOLED, Light, System) with Lavender/Indigo/Blue accents and streamlined **3-tab navigation** (Home, Library, Settings).
+            - **Native Video Player** — AndroidX Media3 ExoPlayer with auto-fade controls, ±10s seek, playback speed, aspect ratio, rotation, brightness/volume swipes, external `.srt`/`.vtt` subtitles, and Picture-in-Picture (PiP).
+            - **Native Music Player & Background Playback** — Persistent `MediaSessionService`, lock-screen & headset controls, shuffle/repeat/speed, queue manager, and resume playback.
+            - **Synchronized Lyrics** — LRC / Enhanced LRC / plain-text parser, sidecar `.lrc` & manual import, optional LRCLIB API lookup, tap-to-seek, auto-scroll, font size, and sync offset (`±0.5s`).
+            - **Artwork-Driven Now Playing** — Palette-extracted backdrop with animated switch between Artwork and Lyrics modes, plus persistent Mini-Player above the bottom nav.
+            - **Library & Playlists** — Videos / Music / Reels / Playlists / Favorites / Recent, Grid & List views, search, sort, multi-select, rename, delete, share, file details, and Room-backed playlists.
+            - **Preserved On-Device Engine** — `youtubedl-android 0.18.1` (QuickJS, FFmpeg `7.1.1`, aria2c), auto-update, IPv4 fallback, foreground service, and GPL-3.0 licensing.
+
+            ### APK Downloads
             - Recommended for most modern phones: **`app-arm64-v8a-release.apk`**
             - Works on all architectures: **`app-universal-release.apk`**
-            - Upgraded to **`youtubedl-android 0.18.1`** (QuickJS `libqjs.so`, FFmpeg `7.1.1`, aria2c), automatic `yt-dlp` updates after init, IPv4 fallback, and clearer error recovery.
-            - Licensed under GPL-3.0.
+            - *Note:* CI builds fall back to a temporary debug keystore unless signing secrets are configured, so uninstall any previous build before installing if signatures differ.
           files: |
             app/build/outputs/apk/release/*.apk
           make_latest: "true"

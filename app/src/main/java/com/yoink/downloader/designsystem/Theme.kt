@@ -1,18 +1,14 @@
 package com.yoink.downloader.designsystem
 
 import android.app.Activity
-import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -21,103 +17,81 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 
 object YoinkColors {
-    // Dark Charcoal + Electric Lime + Cool Grey
-    val Charcoal = Color(0xFF0E0F12)
-    val CharcoalSurface = Color(0xFF16181D)
-    val CharcoalElevated = Color(0xFF1E2128)
-    val CharcoalBorder = Color(0xFF2B2F39)
+    // Apple-inspired dark-first palette
+    val BgDark = Color(0xFF08090D)
+    val BgSecondary = Color(0xFF111218)
+    val SurfaceElevated = Color(0xFF191A22)
+    val SurfacePressed = Color(0xFF22242E)
+    val Hairline = Color(0xFF232530)
 
-    val ElectricLime = Color(0xFFB8FF2C)
-    val ElectricLimePressed = Color(0xFF9DE01A)
-    val LimeInk = Color(0xFF0E1205)
+    val AmoledBg = Color(0xFF000000)
+    val AmoledSecondary = Color(0xFF0B0C10)
+    val AmoledSurface = Color(0xFF13141A)
 
-    val CoolGrey = Color(0xFF8E939E)
-    val LightInk = Color(0xFFF4F5F2)
+    val TextPrimary = Color(0xFFF5F5F7)
+    val TextSecondary = Color(0xFF999AA6)
+    val TextMuted = Color(0xFF6B6C78)
 
-    // Light Theme
-    val OffWhite = Color(0xFFF6F7F4)
-    val OffWhiteSurface = Color(0xFFFFFFFF)
-    val OffWhiteElevated = Color(0xFFEDEFEA)
-    val OffWhiteBorder = Color(0xFFDADDD5)
-    val DarkInk = Color(0xFF111315)
-    val DarkGrey = Color(0xFF5D626B)
-    val LimeDarkAccent = Color(0xFF4F7A00)
+    // Controlled accents
+    val Lavender = Color(0xFFA78BFA)
+    val LavenderSoft = Color(0xFF231F3A)
+    val Indigo = Color(0xFF818CF8)
+    val IndigoSoft = Color(0xFF1E223B)
+    val SkyBlue = Color(0xFF60A5FA)
+    val SkyBlueSoft = Color(0xFF17253B)
 
-    val Success = Color(0xFF39D98A)
-    val Warning = Color(0xFFFFB020)
-    val Danger = Color(0xFFFF5A5F)
+    // Light palette
+    val LightBg = Color(0xFFF5F6FA)
+    val LightSurface = Color(0xFFFFFFFF)
+    val LightElevated = Color(0xFFECEDF3)
+    val LightHairline = Color(0xFFDDE0E8)
+    val LightTextPrimary = Color(0xFF111217)
+    val LightTextSecondary = Color(0xFF5D5F6B)
+    val LightLavender = Color(0xFF6D52DC)
+    val LightIndigo = Color(0xFF4F5FD5)
+    val LightSkyBlue = Color(0xFF2563EB)
+
+    val Success = Color(0xFF34D399)
+    val Warning = Color(0xFFFBBF24)
+    val Danger = Color(0xFFF87171)
 }
 
-private val YoinkDarkScheme = darkColorScheme(
-    primary = YoinkColors.ElectricLime,
-    onPrimary = YoinkColors.LimeInk,
-    primaryContainer = Color(0xFF26330B),
-    onPrimaryContainer = YoinkColors.ElectricLime,
-    secondary = YoinkColors.CoolGrey,
-    onSecondary = YoinkColors.Charcoal,
-    secondaryContainer = YoinkColors.CharcoalElevated,
-    onSecondaryContainer = YoinkColors.LightInk,
-    background = YoinkColors.Charcoal,
-    onBackground = YoinkColors.LightInk,
-    surface = YoinkColors.CharcoalSurface,
-    onSurface = YoinkColors.LightInk,
-    surfaceVariant = YoinkColors.CharcoalElevated,
-    onSurfaceVariant = YoinkColors.CoolGrey,
-    outline = YoinkColors.CharcoalBorder,
-    outlineVariant = Color(0xFF22262E),
-    error = YoinkColors.Danger,
-    onError = Color.White,
-)
+enum class ThemeMode { DARK, AMOLED, LIGHT, SYSTEM }
 
-private val YoinkLightScheme = lightColorScheme(
-    primary = YoinkColors.DarkInk,
-    onPrimary = YoinkColors.ElectricLime,
-    primaryContainer = Color(0xFFE4F7B8),
-    onPrimaryContainer = YoinkColors.LimeInk,
-    secondary = YoinkColors.LimeDarkAccent,
-    onSecondary = Color.White,
-    secondaryContainer = YoinkColors.OffWhiteElevated,
-    onSecondaryContainer = YoinkColors.DarkInk,
-    background = YoinkColors.OffWhite,
-    onBackground = YoinkColors.DarkInk,
-    surface = YoinkColors.OffWhiteSurface,
-    onSurface = YoinkColors.DarkInk,
-    surfaceVariant = YoinkColors.OffWhiteElevated,
-    onSurfaceVariant = YoinkColors.DarkGrey,
-    outline = YoinkColors.OffWhiteBorder,
-    outlineVariant = Color(0xFFE6E8E2),
-    error = Color(0xFFD63237),
-    onError = Color.White,
-)
+enum class AccentPreset(val label: String, val darkColor: Color, val darkContainer: Color, val lightColor: Color) {
+    LAVENDER("Lavender", YoinkColors.Lavender, YoinkColors.LavenderSoft, YoinkColors.LightLavender),
+    INDIGO("Indigo", YoinkColors.Indigo, YoinkColors.IndigoSoft, YoinkColors.LightIndigo),
+    BLUE("Blue", YoinkColors.SkyBlue, YoinkColors.SkyBlueSoft, YoinkColors.LightSkyBlue),
+}
 
 private val YoinkTypography = Typography(
     displaySmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Bold,
-        fontSize = 30.sp,
+        fontSize = 31.sp,
         lineHeight = 36.sp,
-        letterSpacing = (-0.8).sp,
+        letterSpacing = (-0.9).sp,
     ),
     headlineMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Bold,
-        fontSize = 24.sp,
-        lineHeight = 30.sp,
-        letterSpacing = (-0.5).sp,
+        fontSize = 25.sp,
+        lineHeight = 31.sp,
+        letterSpacing = (-0.6).sp,
     ),
     titleLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
         fontSize = 19.sp,
         lineHeight = 25.sp,
-        letterSpacing = (-0.3).sp,
+        letterSpacing = (-0.35).sp,
     ),
     titleMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
         fontSize = 15.sp,
         lineHeight = 21.sp,
-        letterSpacing = (-0.1).sp,
+        letterSpacing = (-0.15).sp,
     ),
     bodyLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
@@ -134,39 +108,74 @@ private val YoinkTypography = Typography(
     labelLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 14.sp,
-        lineHeight = 18.sp,
+        fontSize = 13.sp,
+        lineHeight = 17.sp,
+        letterSpacing = 0.0.sp,
     ),
     labelSmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Medium,
         fontSize = 11.sp,
         lineHeight = 14.sp,
-        letterSpacing = 0.4.sp,
+        letterSpacing = 0.25.sp,
     ),
 )
-
-enum class ThemeMode { SYSTEM, DARK, LIGHT }
 
 @Composable
 fun YoinkTheme(
     themeMode: ThemeMode = ThemeMode.DARK,
-    dynamicColor: Boolean = false,
+    accent: AccentPreset = AccentPreset.LAVENDER,
     content: @Composable () -> Unit,
 ) {
-    val darkTheme = when (themeMode) {
-        ThemeMode.SYSTEM -> isSystemInDarkTheme()
-        ThemeMode.DARK -> true
+    val isDark = when (themeMode) {
+        ThemeMode.DARK, ThemeMode.AMOLED -> true
         ThemeMode.LIGHT -> false
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
     }
+    val isAmoled = themeMode == ThemeMode.AMOLED
 
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val ctx = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)
-        }
-        darkTheme -> YoinkDarkScheme
-        else -> YoinkLightScheme
+    val colorScheme = if (isDark) {
+        darkColorScheme(
+            primary = accent.darkColor,
+            onPrimary = Color(0xFF0B0B12),
+            primaryContainer = accent.darkContainer,
+            onPrimaryContainer = accent.darkColor,
+            secondary = YoinkColors.TextSecondary,
+            onSecondary = YoinkColors.BgDark,
+            secondaryContainer = if (isAmoled) YoinkColors.AmoledSurface else YoinkColors.SurfaceElevated,
+            onSecondaryContainer = YoinkColors.TextPrimary,
+            background = if (isAmoled) YoinkColors.AmoledBg else YoinkColors.BgDark,
+            onBackground = YoinkColors.TextPrimary,
+            surface = if (isAmoled) YoinkColors.AmoledSecondary else YoinkColors.BgSecondary,
+            onSurface = YoinkColors.TextPrimary,
+            surfaceVariant = if (isAmoled) YoinkColors.AmoledSurface else YoinkColors.SurfaceElevated,
+            onSurfaceVariant = YoinkColors.TextSecondary,
+            outline = YoinkColors.Hairline,
+            outlineVariant = Color(0xFF1A1C24),
+            error = YoinkColors.Danger,
+            onError = Color(0xFF1A0707),
+        )
+    } else {
+        lightColorScheme(
+            primary = accent.lightColor,
+            onPrimary = Color.White,
+            primaryContainer = accent.lightColor.copy(alpha = 0.13f),
+            onPrimaryContainer = accent.lightColor,
+            secondary = YoinkColors.LightTextSecondary,
+            onSecondary = Color.White,
+            secondaryContainer = YoinkColors.LightElevated,
+            onSecondaryContainer = YoinkColors.LightTextPrimary,
+            background = YoinkColors.LightBg,
+            onBackground = YoinkColors.LightTextPrimary,
+            surface = YoinkColors.LightSurface,
+            onSurface = YoinkColors.LightTextPrimary,
+            surfaceVariant = YoinkColors.LightElevated,
+            onSurfaceVariant = YoinkColors.LightTextSecondary,
+            outline = YoinkColors.LightHairline,
+            outlineVariant = Color(0xFFE7E9F0),
+            error = Color(0xFFDC2626),
+            onError = Color.White,
+        )
     }
 
     val view = LocalView.current
@@ -174,8 +183,8 @@ fun YoinkTheme(
         SideEffect {
             val window = (view.context as? Activity)?.window ?: return@SideEffect
             WindowCompat.getInsetsController(window, view).apply {
-                isAppearanceLightStatusBars = !darkTheme
-                isAppearanceLightNavigationBars = !darkTheme
+                isAppearanceLightStatusBars = !isDark
+                isAppearanceLightNavigationBars = !isDark
             }
         }
     }
