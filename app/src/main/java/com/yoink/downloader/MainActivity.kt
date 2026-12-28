@@ -257,6 +257,20 @@ private fun YoinkRootApp(
                     onOpenDownloads = { currentTab = YoinkTab.DOWNLOADS },
                     onOpenLibrary = { currentTab = YoinkTab.LIBRARY },
                     onOpenEngineHealth = { currentTab = YoinkTab.SETTINGS },
+                    onUpdateAndRetry = {
+                        scope.launch {
+                            homeError = null
+                            isFetching = true
+                            val res = app.engine.updateYtDlp(settings.useNightlyChannel)
+                            res.onSuccess { msg ->
+                                app.settingsStore.recordEngineVersion(app.engine.health.value.ytDlpVersion)
+                                snackbarHostState.showSnackbar(msg)
+                            }.onFailure { err ->
+                                snackbarHostState.showSnackbar(err.localizedMessage ?: "Update failed")
+                            }
+                            inspectUrl(urlInput)
+                        }
+                    },
                     engineHealth = engineHealth,
                     downloads = downloads,
                 )

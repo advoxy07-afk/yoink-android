@@ -9,7 +9,10 @@ import com.yoink.downloader.downloader.YoinkNotifications
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+
+private const val AUTO_UPDATE_INTERVAL_MS = 24L * 60L * 60L * 1000L
 
 class YoinkApp : Application() {
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -39,9 +42,24 @@ class YoinkApp : Application() {
         appScope.launch {
             YoinkDatabase.seedDefaultsIfEmpty(database)
             engine.initialize()
-            val ver = engine.health.value.ytDlpVersion
-            if (ver.isNotBlank() && ver != "Unavailable" && ver != "Checking...") {
-                settingsStore.recordEngineVersion(ver)
+
+            val currentVersion = engine.health.value.ytDlpVersion
+            val settings = settingsStore.settingsFlow.first()
+            if (currentVersion.isNotBlank() &&
+                currentVersion != "Unavailable" &&
+                currentVersion != "Checking..."
+            ) {
+                settingsStore.recordEngineVersion(currentVersion)
+            }
+
+            // Silently update yt-dlp after init (never racing YoutubeDL.init) once every 24h
+            // or whenever the bundled version is from before the app was last updated.
+            val stale = System.currentTimeMillis() - settings.lastEngineUpdateCheckMs > AUTO_UPDATE_INTERVAL_MS
+            val needsFirstUpdate = settings.cachedYtDlpVersion.isBlank() || stale
+            if (engine.health.value.ytDlpReady && needsFirstUpdate) {
+                engine.updateYtDlp(settings.useNightlyChannel).onSuccess {
+                    settingsStore.recordEngineVersion(engine.health.value.ytDlpVersion)
+                }
             }
         }
     }

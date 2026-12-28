@@ -81,6 +81,7 @@ fun HomeScreen(
     onOpenDownloads: () -> Unit,
     onOpenLibrary: () -> Unit,
     onOpenEngineHealth: () -> Unit,
+    onUpdateAndRetry: () -> Unit,
     engineHealth: EngineHealth,
     downloads: List<DownloadEntity>,
 ) {
@@ -123,10 +124,18 @@ fun HomeScreen(
                             Icons.Rounded.Bolt,
                             contentDescription = null,
                             modifier = Modifier.size(14.dp),
-                            tint = if (engineHealth.ytDlpReady) YoinkColors.Success else YoinkColors.Warning,
+                            tint = when {
+                                engineHealth.updating -> MaterialTheme.colorScheme.primary
+                                engineHealth.ytDlpReady -> YoinkColors.Success
+                                else -> YoinkColors.Warning
+                            },
                         )
                         Text(
-                            text = if (engineHealth.ytDlpReady) "Engine ready" else "Starting...",
+                            text = when {
+                                engineHealth.updating -> "Updating..."
+                                engineHealth.ytDlpReady -> "Engine ready"
+                                else -> "Starting..."
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
@@ -259,18 +268,46 @@ fun HomeScreen(
                 }
 
                 if (!errorMessage.isNullOrBlank()) {
+                    val lowerErr = errorMessage.lowercase()
+                    val showUpdateRetry = lowerErr.contains("sign in") ||
+                        lowerErr.contains("bot") ||
+                        lowerErr.contains("400") ||
+                        lowerErr.contains("403") ||
+                        lowerErr.contains("signature")
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = MaterialTheme.colorScheme.error.copy(alpha = 0.12f),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text(
-                            text = errorMessage,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.error,
+                        Column(
                             modifier = Modifier.padding(12.dp),
-                        )
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = errorMessage,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                            if (showUpdateRetry) {
+                                Text(
+                                    text = "If this is a public video, yt-dlp may need an update or YouTube challenged your mobile IP.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                OutlinedButton(
+                                    onClick = onUpdateAndRetry,
+                                    enabled = !engineHealth.updating && !isFetching,
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                ) {
+                                    Text(
+                                        if (engineHealth.updating) "Updating yt-dlp..." else "Update yt-dlp & retry",
+                                        style = MaterialTheme.typography.labelLarge,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
 

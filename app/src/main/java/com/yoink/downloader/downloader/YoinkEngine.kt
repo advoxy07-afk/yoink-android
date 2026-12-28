@@ -20,6 +20,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -40,6 +42,7 @@ data class EngineHealth(
 class YoinkEngine(private val context: Context) {
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
+    private val updateMutex = Mutex()
 
     private val _health = MutableStateFlow(EngineHealth())
     val health: StateFlow<EngineHealth> = _health.asStateFlow()
@@ -89,23 +92,58 @@ class YoinkEngine(private val context: Context) {
     }
 
     suspend fun updateYtDlp(nightly: Boolean): Result<String> = withContext(Dispatchers.IO) {
-        _health.value = _health.value.copy(updating = true, error = null)
-        try {
-            val channel = if (nightly) YoutubeDL.UpdateChannel.NIGHTLY else YoutubeDL.UpdateChannel.STABLE
-            val status = YoutubeDL.getInstance().updateYoutubeDL(context, channel)
-            val newVersion = YoutubeDL.getInstance().version(context).orEmpty().ifBlank { _health.value.ytDlpVersion }
-            _health.value = _health.value.copy(updating = false, ytDlpVersion = newVersion, ytDlpReady = true)
-            val message = when (status) {
-                YoutubeDL.UpdateStatus.DONE -> "Updated yt-dlp to $newVersion"
-                YoutubeDL.UpdateStatus.ALREADY_UP_TO_DATE -> "Already up to date ($newVersion)"
-                else -> "Update check finished ($newVersion)"
+        updateMutex.withLock {
+            _health.value = _health.value.copy(updating = true, error = null)
+            try {
+                val channel = if (nightly) YoutubeDL.UpdateChannel.NIGHTLY else YoutubeDL.UpdateChannel.STABLE
+                val status = YoutubeDL.getInstance().updateYoutubeDL(context, channel)
+                val newVersion = YoutubeDL.getInstance().version(context).orEmpty().ifBlank { _health.value.ytDlpVersion }
+                _health.value = _health.value.copy(updating = false, ytDlpVersion = newVersion, ytDlpReady = true)
+                val message = when (status) {
+                    YoutubeDL.UpdateStatus.DONE -> "Updated yt-dlp to $newVersion"
+                    YoutubeDL.UpdateStatus.ALREADY_UP_TO_DATE -> "Already up to date ($newVersion)"
+                    else -> "Update check finished ($newVersion)"
+                }
+                Result.success(message)
+            } catch (e: Exception) {
+                val msg = e.localizedMessage ?: "Failed to update yt-dlp"
+                _health.value = _health.value.copy(updating = false, error = msg)
+                Result.failure(e)
             }
-            Result.success(message)
-        } catch (e: Exception) {
-            val msg = e.localizedMessage ?: "Failed to update yt-dlp"
-            _health.value = _health.value.copy(updating = false, error = msg)
-            Result.failure(e)
         }
+    }
+
+    private fun isYouTubeUrl(url: String): Boolean =
+        url.contains("youtube.com", ignoreCase = true) || url.contains("youtu.be", ignoreCase = true)
+
+    private fun isRecoverableExtractorError(err: Throwable): Boolean {
+        val lower = (err.message ?: err.localizedMessage ?: "").lowercase()
+        return lower.contains("please sign in") ||
+            lower.contains("not a bot") ||
+            lower.contains("http error 400") ||
+            lower.contains("http error 403") ||
+            lower.contains("signature") ||
+            lower.contains("nsig") ||
+            lower.contains("player response")
+    }
+
+    private fun runPreviewRequest(url: String, useFallbackClient: Boolean): YtDlpInfoPayload {
+        val request = YoutubeDLRequest(url).apply {
+            addOption("--dump-single-json")
+            addOption("--flat-playlist")
+            addOption("--no-warnings")
+            addOption("--socket-timeout", "15")
+            addOption("-R", "2")
+            if (useFallbackClient) {
+                addOption("-4")
+                if (isYouTubeUrl(url)) {
+                    addOption("--extractor-args", "youtube:player_client=web_safari,android_vr,mweb")
+                }
+            }
+        }
+        val tag = if (useFallbackClient) "preview-fb-${url.hashCode()}" else "preview-${url.hashCode()}"
+        val response = YoutubeDL.getInstance().execute(request, tag, null)
+        return json.decodeFromString<YtDlpInfoPayload>(response.out)
     }
 
     suspend fun fetchPreview(rawUrl: String, settings: YoinkSettings): Result<MediaPreview> =
@@ -116,16 +154,15 @@ class YoinkEngine(private val context: Context) {
                 )
             }
             val url = UrlUtils.normalizeUrl(rawUrl)
-            runCatching {
-                val request = YoutubeDLRequest(url).apply {
-                    addOption("--dump-single-json")
-                    addOption("--flat-playlist")
-                    addOption("--no-warnings")
-                    addOption("--socket-timeout", "15")
-                    addOption("-R", "2")
-                }
-                val response = YoutubeDL.getInstance().execute(request, "preview-${url.hashCode()}", null)
-                val payload = json.decodeFromString<YtDlpInfoPayload>(response.out)
+            val attempt = runCatching { runPreviewRequest(url, useFallbackClient = false) }
+            val resolved = if (attempt.isFailure && isRecoverableExtractorError(attempt.exceptionOrNull()!!)) {
+                // Retry once over IPv4 with alternate non-auth public player client chain
+                runCatching { runPreviewRequest(url, useFallbackClient = true) }
+            } else {
+                attempt
+            }
+
+            resolved.mapCatching { payload ->
                 val platform = payload.extractorKey?.takeIf { it.isNotBlank() } ?: UrlUtils.detectPlatform(url)
                 val thumb = payload.thumbnail?.toHttps()
                     ?: payload.thumbnails?.maxByOrNull { (it.width ?: 0) * (it.height ?: 0) }?.url?.toHttps()
@@ -192,7 +229,7 @@ class YoinkEngine(private val context: Context) {
         val workDir = StorageHelper.getTempWorkDir(context)
 
         runCatching {
-            val request = YoutubeDLRequest(entity.url).apply {
+            fun buildRequest(useFallback: Boolean) = YoutubeDLRequest(entity.url).apply {
                 addOption("--no-playlist")
                 addOption("--no-warnings")
                 addOption("--newline")
@@ -200,6 +237,13 @@ class YoinkEngine(private val context: Context) {
                 addOption("--paths", "temp:${workDir.absolutePath}")
                 addOption("-o", outputTemplate)
                 addOption("--print", "after_move:filepath")
+
+                if (useFallback) {
+                    addOption("-4")
+                    if (isYouTubeUrl(entity.url)) {
+                        addOption("--extractor-args", "youtube:player_client=web_safari,android_vr,mweb")
+                    }
+                }
 
                 if (entity.mediaKind == "AUDIO") {
                     addOption("-x")
@@ -228,7 +272,7 @@ class YoinkEngine(private val context: Context) {
                     addOption("--sub-langs", "${entity.subtitleLang.ifBlank { "en" }}.*")
                     addOption("--embed-subs")
                 }
-                if (entity.useAria2c && _health.value.aria2cReady) {
+                if (!useFallback && entity.useAria2c && _health.value.aria2cReady) {
                     addOption("--downloader", "libaria2c.so")
                     addOption("--downloader-args", "aria2c:'-x 8 -k 2M'")
                 }
@@ -245,9 +289,18 @@ class YoinkEngine(private val context: Context) {
                 }
             }
 
-            val response = YoutubeDL.getInstance().execute(request, entity.id) { pct, eta, line ->
+            val callback: (Float, Long, String) -> Unit = { pct, eta, line ->
                 val normalized = (pct / 100f).coerceIn(0f, 1f)
                 onProgress(normalized, eta.takeIf { it > 0 }, line)
+            }
+
+            val response = try {
+                YoutubeDL.getInstance().execute(buildRequest(false), entity.id, callback)
+            } catch (err: Throwable) {
+                if (err is YoutubeDL.CanceledException || !isRecoverableExtractorError(err)) {
+                    throw err
+                }
+                YoutubeDL.getInstance().execute(buildRequest(true), entity.id, callback)
             }
 
             val movedPath = response.out
