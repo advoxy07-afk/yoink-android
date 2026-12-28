@@ -1,58 +1,41 @@
 /*
  * Lightweight TTML (Timed Text Markup Language) parser for syllable/line synced lyrics.
- * Inspired by ReChord / Flow (GPL-3.0).
+ * Uses standard javax.xml.parsers.DocumentBuilderFactory so it works identically on Android
+ * and JVM unit tests (with XXE protections enabled). Inspired by ReChord / Flow (GPL-3.0).
  */
 package com.yoink.downloader.lyrics
 
-import org.xmlpull.v1.XmlPullParser
-import org.xmlpull.v1.XmlPullParserFactory
+import org.w3c.dom.Element
+import org.xml.sax.InputSource
 import java.io.StringReader
+import javax.xml.parsers.DocumentBuilderFactory
 
 object TtmlParser {
 
     fun parse(xml: String): ParsedLyrics? {
         if (!xml.contains("<tt", ignoreCase = true) || !xml.contains("<p", ignoreCase = true)) return null
         return runCatching {
-            val factory = XmlPullParserFactory.newInstance()
-            factory.isNamespaceAware = false
-            val parser = factory.newPullParser()
-            parser.setInput(StringReader(xml))
+            val factory = DocumentBuilderFactory.newInstance().apply {
+                isNamespaceAware = false
+                runCatching { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
+                runCatching { setFeature("http://xml.org/sax/features/external-general-entities", false) }
+                runCatching { setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
+            }
+            val doc = factory.newDocumentBuilder().parse(InputSource(StringReader(xml)))
+            val nodes = doc.getElementsByTagName("p")
 
             val lines = mutableListOf<LyricLine>()
-            var inP = false
-            var pStartMs = -1L
-            val textBuf = StringBuilder()
-
-            var event = parser.eventType
-            while (event != XmlPullParser.END_DOCUMENT) {
-                when (event) {
-                    XmlPullParser.START_TAG -> {
-                        if (parser.name.equals("p", ignoreCase = true)) {
-                            inP = true
-                            textBuf.setLength(0)
-                            val begin = parser.getAttributeValue(null, "begin")
-                            pStartMs = parseTtmlTime(begin)
-                        }
-                    }
-                    XmlPullParser.TEXT -> {
-                        if (inP) {
-                            textBuf.append(parser.text)
-                        }
-                    }
-                    XmlPullParser.END_TAG -> {
-                        if (parser.name.equals("p", ignoreCase = true) && inP) {
-                            val lineText = textBuf.toString()
-                                .replace(Regex("""\s+"""), " ")
-                                .trim()
-                            if (lineText.isNotEmpty() && pStartMs >= 0L) {
-                                lines.add(LyricLine(pStartMs, lineText))
-                            }
-                            inP = false
-                            pStartMs = -1L
-                        }
-                    }
+            for (i in 0 until nodes.length) {
+                val el = nodes.item(i) as? Element ?: continue
+                val begin = el.getAttribute("begin")
+                val startMs = parseTtmlTime(begin)
+                val lineText = el.textContent
+                    .orEmpty()
+                    .replace(Regex("""\s+"""), " ")
+                    .trim()
+                if (lineText.isNotEmpty() && startMs >= 0L) {
+                    lines.add(LyricLine(startMs, lineText))
                 }
-                event = parser.next()
             }
 
             if (lines.isEmpty()) return null
