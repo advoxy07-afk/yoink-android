@@ -75,17 +75,16 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.1.0-build.${{ github.run_number }}
-          name: YOINK v2.1.0 (Build ${{ github.run_number }})
+          tag_name: v2.1.1-build.${{ github.run_number }}
+          name: YOINK v2.1.1 (Build ${{ github.run_number }})
           body: |
-            Automated build of **YOINK v2.1.0** (`com.yoink.downloader`) — *Your media. Your way.*
+            Automated build of **YOINK v2.1.1** (`com.yoink.downloader`) — *Critical Download Fix.*
 
-            ### What's new in v2.1.0
-            - **New Official App Logo** — Custom obsidian-violet **Y** launcher icon across adaptive, round, legacy mipmaps, and in-app header.
-            - **Upgraded Typography** — Bundled SIL OFL **Syne ExtraBold** header wordmark (`YOINK`) and **Space Grotesk** UI font across the app (offline, zero font flashing).
-            - **ReChord-Inspired 4-Skin Player** — Switch seamlessly between **Default** (full-bleed art + 4-blob smootherstep mesh gradient), **Vinyl** (spinning grooved disc, album-art center label & pivoting tonearm), **Poster** (sweeping curved artwork arc & interactive curved seek bar + expressive multi-line lyrics), and **Tape Deck** (dual brushed-aluminum reel-to-reel spools, threaded tape, pinch rollers & status LED).
-            - **Real Audio Specs, Volume & Output Controls** — Live `MediaExtractor` codec/sample-rate/bitrate/channel readout, hardware volume slider, live single-line lyric preview, Bluetooth/wired output detection, and bottom dock (**Lyrics | Output | Queue**).
-            - **Downloader-First** — Full on-device `youtubedl-android 0.18.1` (`yt-dlp`, QuickJS, FFmpeg `7.1.1`, aria2c) preserved untouched.
+            ### Fixed in v2.1.1
+            - **Fixed `[Errno 5] I/O error` & `Permission denied`** — All `yt-dlp` downloads and `FFmpeg` merges now run inside an isolated app-private task directory (`cacheDir/yoink-work/<id>`) with full POSIX permissions, then export cleanly into `Downloads/YOINK` via Android **MediaStore.Downloads** (`content://` URIs, zero Scoped Storage collisions on re-downloads).
+            - **Fixed `Preprocessing: Conversion failed!` & `ffprobe` errors** — Prefers native `bestaudio[ext=m4a]` for **M4A (Original)**, applies safe filenames (`--windows-filenames --trim-filenames 120`), and automatically retries without thumbnail conversion/transcoding if FFmpeg postprocessing trips—so a finished download is never thrown away.
+            - **Full `content://` playback & sharing** — Media3 ExoPlayer, `MediaExtractor`/`MediaMetadataRetriever` audio specs, Share, and Open now handle MediaStore URIs natively.
+            - **Copy error button** — One-tap copy of full diagnostic messages on failed downloads.
 
             ### APK Downloads
             - Recommended for most modern phones: **`app-arm64-v8a-release.apk`**

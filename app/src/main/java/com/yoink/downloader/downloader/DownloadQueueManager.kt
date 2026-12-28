@@ -198,14 +198,13 @@ class DownloadQueueManager(
             )
             syncServiceState()
 
-            val outputDir = StorageHelper.getDefaultDownloadDir(cfg.customOutputDir)
             var attempt = 0
             val maxAttempts = 1 + cfg.autoRetryCount.coerceIn(0, 3)
             var finalResult: Result<Pair<String?, Long?>> = Result.failure(IllegalStateException("Not started"))
 
             while (attempt < maxAttempts) {
                 attempt++
-                finalResult = engine.download(entity, outputDir) { progress, eta, line ->
+                finalResult = engine.download(entity, cfg.customOutputDir) { progress, eta, line ->
                     val now = System.currentTimeMillis()
                     if (now - lastDbEmit >= 450L || progress >= 0.99f) {
                         lastDbEmit = now
@@ -253,7 +252,7 @@ class DownloadQueueManager(
                 }
                 .onFailure { err ->
                     if (err is YoutubeDL.CanceledException) return@onFailure
-                    val message = (err.localizedMessage ?: "Download failed").take(260)
+                    val message = (err.localizedMessage ?: "Download failed").take(420)
                     downloadDao.updateProgress(
                         id = entity.id,
                         status = DownloadStatus.FAILED.name,

@@ -106,7 +106,11 @@ object FormatRecommender {
                     bestAudio?.estimatedBytes?.let { append(" · ${Formatters.formatBytes(it)}") }
                 },
                 kind = MediaKind.AUDIO,
-                selector = "bestaudio/best",
+                selector = if (preferredAudio == AudioFormat.M4A) {
+                    "bestaudio[ext=m4a]/bestaudio/best"
+                } else {
+                    "bestaudio/best"
+                },
                 container = audioExt,
                 estimatedBytes = bestAudio?.estimatedBytes,
                 recommendation = RecommendationKind.AUDIO_ONLY,

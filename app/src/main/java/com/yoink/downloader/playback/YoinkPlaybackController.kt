@@ -199,8 +199,8 @@ class YoinkPlaybackController(
 
     private fun toMediaItem(entity: DownloadEntity, externalSubUri: Uri? = null): MediaItem? {
         val path = entity.filePath ?: return null
-        val file = File(path)
-        if (!file.exists()) return null
+        if (!com.yoink.downloader.storage.StorageHelper.mediaExists(context, path)) return null
+        val mediaUri = if (path.startsWith("content://")) Uri.parse(path) else Uri.fromFile(File(path))
 
         val metadata = MediaMetadata.Builder()
             .setTitle(entity.title)
@@ -210,7 +210,7 @@ class YoinkPlaybackController(
 
         val builder = MediaItem.Builder()
             .setMediaId(entity.id)
-            .setUri(Uri.fromFile(file))
+            .setUri(mediaUri)
             .setMediaMetadata(metadata)
 
         if (externalSubUri != null) {
@@ -236,7 +236,7 @@ class YoinkPlaybackController(
     ) {
         connect()
         val ctrl = mediaController
-        val valid = items.filter { !it.filePath.isNullOrBlank() && File(it.filePath).exists() }
+        val valid = items.filter { com.yoink.downloader.storage.StorageHelper.mediaExists(context, it.filePath) }
         if (valid.isEmpty()) {
             _state.update { it.copy(errorMessage = "File is missing on device storage.") }
             return
@@ -489,12 +489,20 @@ class YoinkPlaybackController(
         }
         scope.launch(Dispatchers.IO) {
             val parts = mutableListOf<String>()
-            val ext = path.substringAfterLast('.', entity.container).uppercase()
+            val ext = if (path.startsWith("content://")) {
+                entity.container.uppercase()
+            } else {
+                path.substringAfterLast('.', entity.container).uppercase()
+            }
             parts.add(ext)
 
             runCatching {
                 val extractor = android.media.MediaExtractor()
-                extractor.setDataSource(path)
+                if (path.startsWith("content://")) {
+                    extractor.setDataSource(context, Uri.parse(path), null)
+                } else {
+                    extractor.setDataSource(path)
+                }
                 for (i in 0 until extractor.trackCount) {
                     val fmt = extractor.getTrackFormat(i)
                     val mime = fmt.getString(android.media.MediaFormat.KEY_MIME).orEmpty()
@@ -520,7 +528,11 @@ class YoinkPlaybackController(
             if (parts.size == 1) {
                 runCatching {
                     val retriever = android.media.MediaMetadataRetriever()
-                    retriever.setDataSource(path)
+                    if (path.startsWith("content://")) {
+                        retriever.setDataSource(context, Uri.parse(path))
+                    } else {
+                        retriever.setDataSource(path)
+                    }
                     val br = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_BITRATE)?.toIntOrNull()
                     if (br != null && br > 0) parts.add("${br / 1000} kbps")
                     retriever.release()

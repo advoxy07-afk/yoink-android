@@ -127,6 +127,17 @@ class YoinkEngine(private val context: Context) {
             lower.contains("player response")
     }
 
+    private fun isPostProcessError(err: Throwable): Boolean {
+        val lower = (err.message ?: err.localizedMessage ?: "").lowercase()
+        return lower.contains("postprocessing") ||
+            lower.contains("preprocessing") ||
+            lower.contains("conversion failed") ||
+            lower.contains("ffprobe") ||
+            lower.contains("thumbnail") ||
+            lower.contains("mutagen") ||
+            lower.contains("atomicparsley")
+    }
+
     private fun runPreviewRequest(url: String, useFallbackClient: Boolean): YtDlpInfoPayload {
         val request = YoutubeDLRequest(url).apply {
             addOption("--dump-single-json")
@@ -156,7 +167,6 @@ class YoinkEngine(private val context: Context) {
             val url = UrlUtils.normalizeUrl(rawUrl)
             val attempt = runCatching { runPreviewRequest(url, useFallbackClient = false) }
             val resolved = if (attempt.isFailure && isRecoverableExtractorError(attempt.exceptionOrNull()!!)) {
-                // Retry once over IPv4 with alternate non-auth public player client chain
                 runCatching { runPreviewRequest(url, useFallbackClient = true) }
             } else {
                 attempt
@@ -214,106 +224,164 @@ class YoinkEngine(private val context: Context) {
             }
         }
 
+    /**
+     * Downloads and post-processes inside an isolated app-private directory first (full POSIX permissions,
+     * zero Android 11-15 Scoped Storage EIO/Permission denied errors), then exports the finished file cleanly
+     * into public Downloads/YOINK via MediaStore.Downloads.
+     */
     suspend fun download(
         entity: DownloadEntity,
-        outputDir: File,
+        customOutputDir: String,
         onProgress: (progress: Float, etaSeconds: Long?, line: String) -> Unit,
     ): Result<Pair<String?, Long?>> = withContext(Dispatchers.IO) {
         if (!_health.value.ytDlpReady) {
             return@withContext Result.failure(IllegalStateException("yt-dlp engine is not ready."))
         }
 
-        if (!outputDir.exists()) outputDir.mkdirs()
+        val taskDir = StorageHelper.getTaskWorkDir(context, entity.id)
         val template = Formatters.sanitizeTemplate(entity.filenameTemplate)
-        val outputTemplate = File(outputDir, template).absolutePath
-        val workDir = StorageHelper.getTempWorkDir(context)
+            .replace("180B", "120B")
 
-        runCatching {
-            fun buildRequest(useFallback: Boolean) = YoutubeDLRequest(entity.url).apply {
-                addOption("--no-playlist")
-                addOption("--no-warnings")
-                addOption("--newline")
-                addOption("--continue")
-                addOption("--paths", "temp:${workDir.absolutePath}")
-                addOption("-o", outputTemplate)
-                addOption("--print", "after_move:filepath")
+        try {
+            val result = runCatching {
+                fun buildRequest(
+                    useFallbackClient: Boolean,
+                    safePostProcess: Boolean,
+                ) = YoutubeDLRequest(entity.url).apply {
+                    addOption("--no-playlist")
+                    addOption("--no-warnings")
+                    addOption("--no-mtime")
+                    addOption("--newline")
+                    addOption("--continue")
+                    addOption("--windows-filenames")
+                    addOption("--trim-filenames", "120")
+                    addOption("--paths", "home:${taskDir.absolutePath}")
+                    addOption("--paths", "temp:${taskDir.absolutePath}")
+                    addOption("-o", template)
+                    addOption("--print", "after_move:filepath")
 
-                if (useFallback) {
-                    addOption("-4")
-                    if (isYouTubeUrl(entity.url)) {
-                        addOption("--extractor-args", "youtube:player_client=web_safari,android_vr,mweb")
-                    }
-                }
-
-                if (entity.mediaKind == "AUDIO") {
-                    addOption("-x")
-                    addOption("--audio-format", entity.container.lowercase())
-                    if (entity.container.equals("mp3", true) || entity.container.equals("opus", true)) {
-                        addOption("--audio-quality", "192K")
-                    }
-                    addOption("-f", entity.selector.ifBlank { "bestaudio/best" })
-                } else {
-                    addOption("-f", entity.selector.ifBlank { "bestvideo+bestaudio/best" })
-                    addOption("--merge-output-format", entity.container.lowercase())
-                }
-
-                if (entity.embedMetadata && _health.value.ffmpegReady) {
-                    addOption("--embed-metadata")
-                }
-                if (entity.embedThumbnail && _health.value.ffmpegReady &&
-                    !entity.container.equals("wav", true)
-                ) {
-                    addOption("--embed-thumbnail")
-                    addOption("--convert-thumbnails", "jpg")
-                }
-                if (entity.embedSubtitles && entity.mediaKind == "VIDEO" && _health.value.ffmpegReady) {
-                    addOption("--write-subs")
-                    if (entity.autoCaptions) addOption("--write-auto-subs")
-                    addOption("--sub-langs", "${entity.subtitleLang.ifBlank { "en" }}.*")
-                    addOption("--embed-subs")
-                }
-                if (!useFallback && entity.useAria2c && _health.value.aria2cReady) {
-                    addOption("--downloader", "libaria2c.so")
-                    addOption("--downloader-args", "aria2c:'-x 8 -k 2M'")
-                }
-
-                if (entity.customArgs.isNotBlank()) {
-                    when (val check = CommandValidator.validateAndTokenize(entity.customArgs)) {
-                        is CommandValidator.ValidationResult.Valid -> {
-                            check.tokens.forEach { addOption(it) }
-                        }
-                        is CommandValidator.ValidationResult.Invalid -> {
-                            throw IllegalArgumentException(check.reason)
+                    if (useFallbackClient) {
+                        addOption("-4")
+                        if (isYouTubeUrl(entity.url)) {
+                            addOption("--extractor-args", "youtube:player_client=web_safari,android_vr,mweb")
                         }
                     }
+
+                    val targetContainer = entity.container.lowercase()
+                    if (entity.mediaKind == "AUDIO") {
+                        val audioSelector = if (targetContainer == "m4a") {
+                            "bestaudio[ext=m4a]/bestaudio/best"
+                        } else {
+                            entity.selector.ifBlank { "bestaudio/best" }
+                        }
+                        addOption("-f", audioSelector)
+                        if (safePostProcess && targetContainer == "m4a") {
+                            // Keep native stream untouched if FFmpeg/ffprobe tripped on conversion
+                        } else {
+                            addOption("-x")
+                            addOption("--audio-format", targetContainer)
+                            if (targetContainer == "mp3" || targetContainer == "opus") {
+                                addOption("--audio-quality", "192K")
+                            }
+                        }
+                    } else {
+                        addOption("-f", entity.selector.ifBlank { "bestvideo+bestaudio/best" })
+                        addOption("--merge-output-format", targetContainer)
+                    }
+
+                    if (!safePostProcess) {
+                        if (entity.embedMetadata && _health.value.ffmpegReady) {
+                            addOption("--embed-metadata")
+                        }
+                        if (entity.embedThumbnail && _health.value.ffmpegReady && targetContainer != "wav") {
+                            addOption("--embed-thumbnail")
+                            addOption("--convert-thumbnails", "jpg")
+                        }
+                        if (entity.embedSubtitles && entity.mediaKind == "VIDEO" && _health.value.ffmpegReady) {
+                            addOption("--write-subs")
+                            if (entity.autoCaptions) addOption("--write-auto-subs")
+                            addOption("--sub-langs", "${entity.subtitleLang.ifBlank { "en" }}.*")
+                            addOption("--embed-subs")
+                        }
+                    } else if (entity.embedMetadata && _health.value.ffmpegReady && entity.mediaKind == "VIDEO") {
+                        addOption("--embed-metadata")
+                    }
+
+                    if (!useFallbackClient && !safePostProcess && entity.useAria2c && _health.value.aria2cReady) {
+                        addOption("--downloader", "libaria2c.so")
+                        addOption("--downloader-args", "aria2c:'-x 8 -k 2M'")
+                    }
+
+                    if (entity.customArgs.isNotBlank()) {
+                        when (val check = CommandValidator.validateAndTokenize(entity.customArgs)) {
+                            is CommandValidator.ValidationResult.Valid -> {
+                                check.tokens.forEach { addOption(it) }
+                            }
+                            is CommandValidator.ValidationResult.Invalid -> {
+                                throw IllegalArgumentException(check.reason)
+                            }
+                        }
+                    }
                 }
-            }
 
-            val callback: (Float, Long, String) -> Unit = { pct, eta, line ->
-                val normalized = (pct / 100f).coerceIn(0f, 1f)
-                onProgress(normalized, eta.takeIf { it > 0 }, line)
-            }
-
-            val response = try {
-                YoutubeDL.getInstance().execute(buildRequest(false), entity.id, callback)
-            } catch (err: Throwable) {
-                if (err is YoutubeDL.CanceledException || !isRecoverableExtractorError(err)) {
-                    throw err
+                val callback: (Float, Long, String) -> Unit = { pct, eta, line ->
+                    val normalized = (pct / 100f).coerceIn(0f, 1f)
+                    onProgress(normalized, eta.takeIf { it > 0 }, line)
                 }
-                YoutubeDL.getInstance().execute(buildRequest(true), entity.id, callback)
-            }
 
-            val movedPath = response.out
-                .lineSequence()
-                .map { it.trim() }
-                .lastOrNull { it.startsWith("/") && File(it).exists() }
+                var useFallbackClient = false
+                var safePostProcess = false
+                val response = try {
+                    YoutubeDL.getInstance().execute(buildRequest(useFallbackClient, safePostProcess), entity.id, callback)
+                } catch (err: Throwable) {
+                    if (err is YoutubeDL.CanceledException) throw err
+                    when {
+                        isPostProcessError(err) -> {
+                            Log.w(TAG, "Post-processing failed, retrying safely without thumbnail/transcode: ${err.message}")
+                            onProgress(0.85f, null, "Finishing without thumbnail embed...")
+                            safePostProcess = true
+                            YoutubeDL.getInstance().execute(buildRequest(useFallbackClient, safePostProcess), entity.id, callback)
+                        }
+                        isRecoverableExtractorError(err) -> {
+                            useFallbackClient = true
+                            try {
+                                YoutubeDL.getInstance().execute(buildRequest(useFallbackClient, safePostProcess), entity.id, callback)
+                            } catch (err2: Throwable) {
+                                if (err2 is YoutubeDL.CanceledException || !isPostProcessError(err2)) throw err2
+                                safePostProcess = true
+                                YoutubeDL.getInstance().execute(buildRequest(useFallbackClient, safePostProcess), entity.id, callback)
+                            }
+                        }
+                        else -> throw err
+                    }
+                }
 
-            if (movedPath != null) {
-                StorageHelper.scanMediaFile(context, movedPath)
-                movedPath to File(movedPath).length()
-            } else {
-                null to null
+                // Locate finished media file strictly inside taskDir
+                val printedFile = response.out
+                    .lineSequence()
+                    .map { it.trim() }
+                    .lastOrNull { it.startsWith("/") && File(it).isFile }
+                    ?.let { File(it) }
+
+                val ignoredExts = setOf("part", "ytdl", "jpg", "jpeg", "png", "webp", "json", "vtt", "srt", "ass", "temp")
+                val finishedFile = printedFile
+                    ?: taskDir.listFiles()
+                        ?.filter { it.isFile && it.extension.lowercase() !in ignoredExts && it.length() > 0L }
+                        ?.maxByOrNull { it.length() }
+                    ?: throw IllegalStateException("Download completed but output file was not found.")
+
+                onProgress(0.96f, 0L, "Saving to Downloads/YOINK...")
+                val exported = StorageHelper.exportToPublicDownloads(
+                    context = context,
+                    sourceFile = finishedFile,
+                    customDir = customOutputDir,
+                ).getOrThrow()
+
+                exported
             }
+            result
+        } finally {
+            StorageHelper.cleanTaskWorkDir(context, entity.id)
         }
     }
 

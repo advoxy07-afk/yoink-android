@@ -55,7 +55,7 @@ class LyricsRepository(private val lyricsDao: LyricsDao) {
 
         // 2. Sidecar local .lrc file beside downloaded media
         val audioPath = entity.filePath
-        if (!audioPath.isNullOrBlank() && !forceOnlineRefresh) {
+        if (!audioPath.isNullOrBlank() && !audioPath.startsWith("content://") && !forceOnlineRefresh) {
             val base = audioPath.substringBeforeLast('.')
             val sidecar = File("$base.lrc")
             if (sidecar.exists() && sidecar.length() in 1..512_000) {
