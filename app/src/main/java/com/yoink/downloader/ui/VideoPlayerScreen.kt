@@ -257,7 +257,7 @@ fun VideoPlayerScreen(
             }
 
             // Minimal translucent controls overlay
-            AnimatedVisibility(
+            androidx.compose.animation.AnimatedVisibility(
                 visible = controlsVisible,
                 enter = fadeIn(),
                 exit = fadeOut(),
