@@ -164,9 +164,11 @@ fun NowPlayingScreen(
                 }.getOrNull()
                 if (!text.isNullOrBlank()) {
                     val imported = lyricsRepository.importLyricsText(item.id, text)
-                    resolvedLyrics = imported
-                    localOffsetMs = imported.offsetMs
-                    lyricsOverlayOpen = true
+                    if (imported != null) {
+                        resolvedLyrics = imported
+                        localOffsetMs = imported.userOffsetMs
+                        lyricsOverlayOpen = true
+                    }
                 }
             }
         }
@@ -179,9 +181,9 @@ fun NowPlayingScreen(
             return@LaunchedEffect
         }
         lyricsLoading = true
-        val res = lyricsRepository.resolve(item, allowOnlineSearch = settings.autoLyricsSearch)
+        val res = lyricsRepository.loadLyrics(item, autoSearchOnline = settings.autoLyricsSearch)
         resolvedLyrics = res
-        localOffsetMs = res?.offsetMs ?: 0L
+        localOffsetMs = res?.userOffsetMs ?: 0L
         lyricsLoading = false
     }
 
@@ -284,9 +286,9 @@ fun NowPlayingScreen(
                         onSearchOnline = {
                             scope.launch {
                                 lyricsLoading = true
-                                val res = lyricsRepository.resolve(item, allowOnlineSearch = true)
+                                val res = lyricsRepository.loadLyrics(item, autoSearchOnline = true, forceOnlineRefresh = true)
                                 resolvedLyrics = res
-                                localOffsetMs = res?.offsetMs ?: 0L
+                                localOffsetMs = res?.userOffsetMs ?: 0L
                                 lyricsLoading = false
                             }
                         },
@@ -1121,7 +1123,7 @@ private fun PosterReChordPlayer(
             ) {
                 CircularGlassButton(Icons.Rounded.Album, "Switch skin", Color.White, onCycleSkin)
                 Box {
-                    CircularGlassButton(Icons.Rounded.MoreHoriz, "More", Color.White) { onSetMoreMenu(true) }
+                    CircularGlassButton(Icons.Rounded.MoreHoriz, "More", Color.White, onClick = { onSetMoreMenu(true) })
                     PlayerMoreMenu(
                         expanded = showMoreMenu,
                         playbackState = playbackState,
