@@ -48,7 +48,14 @@ data class PlaybackUiState(
     val shuffleEnabled: Boolean = false,
     val repeatMode: Int = Player.REPEAT_MODE_OFF,
     val playbackSpeed: Float = 1.0f,
-    val artworkAccentColor: Color = Color(0xFF282047),
+    val artworkAccentColor: Color = Color(0xFF9E8CFF),
+    val meshColors: List<Color> = listOf(
+        Color(0xFF3A1C71),
+        Color(0xFF6B4EFF),
+        Color(0xFF2B5876),
+        Color(0xFF1F1638),
+    ),
+    val audioSpecLine: String = "",
     val errorMessage: String? = null,
 ) {
     val hasMedia: Boolean get() = currentItem != null
@@ -136,6 +143,7 @@ class YoinkPlaybackController(
             }
             scope.launch(Dispatchers.IO) { downloadDao.incrementPlayCount(entity.id) }
             extractArtworkColor(entity.thumbnailUrl)
+            extractAudioSpec(entity)
         }
 
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
@@ -271,6 +279,7 @@ class YoinkPlaybackController(
         }
         scope.launch(Dispatchers.IO) { downloadDao.incrementPlayCount(target.id) }
         extractArtworkColor(target.thumbnailUrl)
+        extractAudioSpec(target)
     }
 
     fun playNext(entity: DownloadEntity) {
@@ -408,8 +417,19 @@ class YoinkPlaybackController(
     }
 
     private fun extractArtworkColor(url: String?) {
+        val fallbackMesh = listOf(
+            Color(0xFF3A1C71),
+            Color(0xFF6B4EFF),
+            Color(0xFF2B5876),
+            Color(0xFF1F1638),
+        )
         if (url.isNullOrBlank()) {
-            _state.update { it.copy(artworkAccentColor = Color(0xFF282047)) }
+            _state.update {
+                it.copy(
+                    artworkAccentColor = Color(0xFF9E8CFF),
+                    meshColors = fallbackMesh,
+                )
+            }
             return
         }
         scope.launch(Dispatchers.IO) {
@@ -421,15 +441,93 @@ class YoinkPlaybackController(
                     .build()
                 val result = imageLoader.execute(request) as? SuccessResult ?: return@runCatching
                 val bmp: Bitmap = (result.drawable as? BitmapDrawable)?.bitmap ?: return@runCatching
-                val palette = Palette.from(bmp).generate()
-                val swatch = palette.darkVibrantSwatch
+                val palette = Palette.from(bmp).maximumColorCount(16).generate()
+                val rawSwatches = listOfNotNull(
+                    palette.vibrantSwatch,
+                    palette.mutedSwatch,
+                    palette.darkVibrantSwatch,
+                    palette.lightVibrantSwatch,
+                    palette.darkMutedSwatch,
+                    palette.dominantSwatch,
+                ).distinctBy { it.rgb }
+
+                val accentSwatch = palette.lightVibrantSwatch
                     ?: palette.vibrantSwatch
-                    ?: palette.darkMutedSwatch
+                    ?: palette.dominantSwatch
                     ?: palette.mutedSwatch
-                if (swatch != null) {
-                    _state.update { it.copy(artworkAccentColor = Color(swatch.rgb)) }
+
+                val liftedAccent = if (accentSwatch != null) {
+                    val hsv = FloatArray(3)
+                    android.graphics.Color.colorToHSV(accentSwatch.rgb, hsv)
+                    hsv[2] = hsv[2].coerceAtLeast(0.84f)
+                    hsv[1] = hsv[1].coerceAtMost(0.62f)
+                    Color(android.graphics.Color.HSVToColor(hsv))
+                } else {
+                    Color(0xFFF5F5F7)
+                }
+
+                val meshList = rawSwatches.take(4).map { Color(it.rgb) }.toMutableList()
+                while (meshList.size < 4) {
+                    meshList.add(fallbackMesh[meshList.size])
+                }
+
+                _state.update {
+                    it.copy(
+                        artworkAccentColor = liftedAccent,
+                        meshColors = meshList,
+                    )
                 }
             }
+        }
+    }
+
+    private fun extractAudioSpec(entity: DownloadEntity) {
+        val path = entity.filePath
+        if (path.isNullOrBlank()) {
+            _state.update { it.copy(audioSpecLine = entity.container.uppercase()) }
+            return
+        }
+        scope.launch(Dispatchers.IO) {
+            val parts = mutableListOf<String>()
+            val ext = path.substringAfterLast('.', entity.container).uppercase()
+            parts.add(ext)
+
+            runCatching {
+                val extractor = android.media.MediaExtractor()
+                extractor.setDataSource(path)
+                for (i in 0 until extractor.trackCount) {
+                    val fmt = extractor.getTrackFormat(i)
+                    val mime = fmt.getString(android.media.MediaFormat.KEY_MIME).orEmpty()
+                    if (mime.startsWith("audio/")) {
+                        if (fmt.containsKey(android.media.MediaFormat.KEY_SAMPLE_RATE)) {
+                            val sr = fmt.getInteger(android.media.MediaFormat.KEY_SAMPLE_RATE)
+                            parts.add(String.format("%.1f kHz", sr / 1000.0))
+                        }
+                        if (fmt.containsKey(android.media.MediaFormat.KEY_BIT_RATE)) {
+                            val br = fmt.getInteger(android.media.MediaFormat.KEY_BIT_RATE)
+                            if (br > 0) parts.add("${br / 1000} kbps")
+                        }
+                        if (fmt.containsKey(android.media.MediaFormat.KEY_CHANNEL_COUNT)) {
+                            val ch = fmt.getInteger(android.media.MediaFormat.KEY_CHANNEL_COUNT)
+                            parts.add(if (ch == 1) "Mono" else if (ch == 2) "Stereo" else "${ch}ch")
+                        }
+                        break
+                    }
+                }
+                extractor.release()
+            }
+
+            if (parts.size == 1) {
+                runCatching {
+                    val retriever = android.media.MediaMetadataRetriever()
+                    retriever.setDataSource(path)
+                    val br = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_BITRATE)?.toIntOrNull()
+                    if (br != null && br > 0) parts.add("${br / 1000} kbps")
+                    retriever.release()
+                }
+            }
+
+            _state.update { it.copy(audioSpecLine = parts.joinToString(" · ")) }
         }
     }
 

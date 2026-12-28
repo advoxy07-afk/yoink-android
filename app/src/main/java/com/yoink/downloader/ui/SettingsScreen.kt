@@ -265,6 +265,23 @@ fun SettingsScreen(
                         )
                     }
                 }
+                Text("Player skin", style = MaterialTheme.typography.bodyLarge)
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    com.yoink.downloader.data.settings.PlayerSkin.entries.forEach { skin ->
+                        FilterChip(
+                            selected = settings.playerSkin == skin,
+                            onClick = { scope.launch { settingsStore.setPlayerSkin(skin) } },
+                            label = { Text(skin.label) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.primary,
+                            ),
+                        )
+                    }
+                }
                 SettingsToggle("Artwork-derived player background", settings.artworkBackgroundEffects) {
                     scope.launch { settingsStore.setArtworkBackground(it) }
                 }

@@ -463,6 +463,9 @@ private fun YoinkRootApp(
                     scope.launch { app.database.downloadDao().setFavorite(id, fav) }
                 },
                 onOpenQueue = { showQueueSheet = true },
+                onSetSkin = { skin ->
+                    scope.launch { app.settingsStore.setPlayerSkin(skin) }
+                },
             )
         }
 

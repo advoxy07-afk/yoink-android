@@ -1,6 +1,6 @@
 package com.yoink.downloader.designsystem
 
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,57 +25,31 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.yoink.downloader.R
 
 @Composable
 fun YoinkMark(
     modifier: Modifier = Modifier,
-    size: Dp = 28.dp,
-    accent: Color = MaterialTheme.colorScheme.primary,
+    size: Dp = 32.dp,
 ) {
-    Box(
+    Image(
+        painter = painterResource(id = R.drawable.yoink_logo),
+        contentDescription = "YOINK logo",
+        contentScale = ContentScale.Crop,
         modifier = modifier
             .size(size)
-            .clip(RoundedCornerShape(size * 0.28f))
-            .background(Color(0xFF14151E)),
-        contentAlignment = Alignment.Center,
-    ) {
-        Canvas(modifier = Modifier.size(size * 0.66f)) {
-            val w = this.size.width
-            val h = this.size.height
-            val path = Path().apply {
-                moveTo(w * 0.14f, h * 0.08f)
-                lineTo(w * 0.36f, h * 0.08f)
-                lineTo(w * 0.50f, h * 0.44f)
-                lineTo(w * 0.64f, h * 0.08f)
-                lineTo(w * 0.86f, h * 0.08f)
-                lineTo(w * 0.59f, h * 0.64f)
-                lineTo(w * 0.59f, h * 0.77f)
-                lineTo(w * 0.41f, h * 0.77f)
-                lineTo(w * 0.41f, h * 0.64f)
-                close()
-            }
-            drawPath(path, color = accent)
-            drawRoundRect(
-                color = Color(0xFFF5F5F7),
-                topLeft = Offset(w * 0.18f, h * 0.85f),
-                size = Size(w * 0.64f, h * 0.10f),
-                cornerRadius = CornerRadius(h * 0.05f, h * 0.05f),
-            )
-        }
-    }
+            .clip(RoundedCornerShape(size * 0.24f)),
+    )
 }
 
 @Composable
@@ -85,13 +59,14 @@ fun YoinkWordmark(modifier: Modifier = Modifier) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        YoinkMark(size = 28.dp)
+        YoinkMark(size = 32.dp)
         Text(
             text = "YOINK",
             style = MaterialTheme.typography.titleLarge.copy(
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.6.sp,
-                fontSize = 17.sp,
+                fontFamily = YoinkBrandFont,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = (-0.2).sp,
+                fontSize = 21.sp,
             ),
             color = MaterialTheme.colorScheme.onBackground,
         )

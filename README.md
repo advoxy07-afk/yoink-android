@@ -1,8 +1,8 @@
-# YOINK v2.0.0
+# YOINK v2.1.0
 
-> **Your media. Your way.**
+> **Download anything. Play it right here.**
 
-**YOINK** (`com.yoink.downloader`) is a free, ad-free, open-source native Android media hub combining an on-device **yt-dlp + FFmpeg + aria2c** downloader with a **Media3 ExoPlayer** offline video player, background music player, **synchronized LRC lyrics**, playlists, and a redesigned Apple-inspired interface.
+**YOINK** (`com.yoink.downloader`) is a free, ad-free, open-source native Android media downloader & hub built around an on-device **yt-dlp + FFmpeg + aria2c** engine, paired with a **Media3 ExoPlayer** offline video player and a **ReChord-inspired 4-skin music player** with synchronized LRC lyrics.
 
 ---
 
@@ -14,15 +14,18 @@ Unlike cloud web downloaders, YOINK executes `yt-dlp`, `FFmpeg`, and `aria2c` **
 
 ## Features
 
-- **Dark-First Design System** — Near-black (`#08090D`), AMOLED (`#000000`), clean Light (`#F5F6FA`), and System modes with Lavender / Indigo / Blue accents and dynamic artwork-derived player backgrounds.
-- **3-Tab Navigation + Persistent Mini-Player** — Streamlined **Home**, **Library**, and **Settings** tabs with a persistent mini-player floating above the bottom bar and a slide-up Downloads Queue sheet.
-- **Smart Media Preview & Format Recommendations** — Inspects real available formats from `yt-dlp` and highlights **RECOMMENDED**, **BEST QUALITY**, **SMALLEST FILE**, and **AUDIO ONLY** without fabricating unavailable resolutions.
-- **Native Offline Video Player** — Powered by **AndroidX Media3 ExoPlayer** with fullscreen playback, auto-fade controls, ±10s seek, playback speed, aspect-ratio modes, rotation toggle, brightness/volume vertical gestures, external `.srt`/`.vtt` subtitles, Picture-in-Picture (PiP), and resume position.
-- **Native Music Player & Background Service** — Shared persistent `ExoPlayer` inside a `MediaSessionService` with lock-screen & Bluetooth/headset controls, audio focus, shuffle/repeat/speed, persistent queue management, and continuous background playback.
-- **Synchronized Lyrics System** — Full LRC / Enhanced LRC / plain-text parser with Room cache, sidecar `.lrc` discovery, manual `.lrc` import via SAF, optional public **LRCLIB** API lookup, tap-to-seek, auto-scroll, font size slider, and sync offset (`±0.5s`).
-- **Media Library & Playlists** — Organize offline content into **All, Videos, Music, Reels, Playlists, Favorites, Recent** with Grid/List toggle, search, sort, multi-select, rename, delete, share, file details, and Room-persisted playlists.
-- **On-Device Engine (`youtubedl-android 0.18.1`)** — Bundles QuickJS (`libqjs.so`), FFmpeg `7.1.1`, and optional aria2c with 24h-debounced auto-updates, IPv4 fallback, foreground service, and safe validated command templates.
-- **Share-to-YOINK & Clipboard Suggestions** — Works directly from Android's share sheet and checks the clipboard once on foreground resume (no background polling).
+- **Downloader-First Experience** — Smart format preview (`RECOMMENDED`, `BEST QUALITY`, `SMALLEST FILE`, `AUDIO ONLY`), YouTube / Shorts / Instagram / Reels support, playlists, batch queues, `youtubedl-android 0.18.1` (QuickJS, FFmpeg `7.1.1`, aria2c), 24h-debounced auto-update, and IPv4 fallback.
+- **Custom Logo & Typography** — Glossy obsidian-violet **Y** adaptive launcher icon + bundled SIL OFL **Syne ExtraBold** header wordmark and **Space Grotesk** UI typography.
+- **ReChord-Inspired 4-Skin Now Playing Player** — Switch seamlessly between:
+  - **Default** — Full-bleed artwork fading into a 4-blob smootherstep mesh gradient, live single-line lyric preview, real `MediaExtractor` audio specs, volume slider, and output dock.
+  - **Vinyl** — Spinning grooved disc with album-art center label, rotating specular sheen, inverse-kinematics pivoting tonearm, and vertical glass transport rail.
+  - **Poster** — Sweeping quadratic artwork edge doubling as an interactive curved seek bar, paired with expressive multi-line synced lyrics.
+  - **Tape Deck** — Dual brushed-aluminum reel-to-reel spools with circular album-art hub, winding magnetic tape layers, pinch rollers, and status LED.
+- **Dark-First Design System** — Near-black (`#08090D`), AMOLED (`#000000`), Light (`#F5F6FA`), and System modes with Lavender / Indigo / Blue accents.
+- **3-Tab Navigation + Persistent Mini-Player** — **Home**, **Library**, and **Settings** tabs with a floating artwork-tinted mini-player and slide-up Downloads Queue sheet.
+- **Native Offline Video Player** — AndroidX Media3 ExoPlayer with auto-fade controls, ±10s seek, playback speed, aspect ratio, rotation, brightness/volume vertical gestures, external `.srt`/`.vtt` subtitles, Picture-in-Picture (PiP), and resume position.
+- **Synchronized Lyrics System** — Full LRC / Enhanced LRC / plain-text parser, Room cache, sidecar `.lrc` discovery, SAF `.lrc` import, optional public **LRCLIB** API lookup, tap-to-seek, auto-scroll, font size slider, and sync offset (`±0.5s`).
+- **Media Library & Playlists** — **All, Videos, Music, Reels, Playlists, Favorites, Recent** with Grid/List toggle, search, sort, multi-select, rename, delete, share, file details, and Room-persisted playlists.
 
 ---
 

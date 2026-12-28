@@ -17,11 +17,19 @@ import kotlinx.coroutines.flow.map
 
 private val Context.yoinkDataStore by preferencesDataStore(name = "yoink_settings")
 
+enum class PlayerSkin(val label: String) {
+    DEFAULT("Default"),
+    VINYL("Vinyl"),
+    POSTER("Poster"),
+    TAPE_DECK("Tape Deck"),
+}
+
 data class YoinkSettings(
     // Appearance
     val themeMode: ThemeMode = ThemeMode.DARK,
     val accentPreset: AccentPreset = AccentPreset.LAVENDER,
     val artworkBackgroundEffects: Boolean = true,
+    val playerSkin: PlayerSkin = PlayerSkin.DEFAULT,
     // General
     val clipboardSuggestions: Boolean = true,
     val hapticsEnabled: Boolean = true,
@@ -61,6 +69,7 @@ class YoinkSettingsStore(private val context: Context) {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val ACCENT_PRESET = stringPreferencesKey("accent_preset")
         val ARTWORK_BG = booleanPreferencesKey("artwork_bg")
+        val PLAYER_SKIN = stringPreferencesKey("player_skin")
         val CLIPBOARD_SUGGESTIONS = booleanPreferencesKey("clipboard_suggestions")
         val HAPTICS = booleanPreferencesKey("haptics")
         val VIDEO_CONTAINER = stringPreferencesKey("video_container")
@@ -97,6 +106,7 @@ class YoinkSettingsStore(private val context: Context) {
             themeMode = runCatching { ThemeMode.valueOf(p[Keys.THEME_MODE] ?: ThemeMode.DARK.name) }.getOrDefault(ThemeMode.DARK),
             accentPreset = runCatching { AccentPreset.valueOf(p[Keys.ACCENT_PRESET] ?: AccentPreset.LAVENDER.name) }.getOrDefault(AccentPreset.LAVENDER),
             artworkBackgroundEffects = p[Keys.ARTWORK_BG] ?: true,
+            playerSkin = runCatching { PlayerSkin.valueOf(p[Keys.PLAYER_SKIN] ?: PlayerSkin.DEFAULT.name) }.getOrDefault(PlayerSkin.DEFAULT),
             clipboardSuggestions = p[Keys.CLIPBOARD_SUGGESTIONS] ?: true,
             hapticsEnabled = p[Keys.HAPTICS] ?: true,
             defaultVideoContainer = runCatching { VideoContainer.valueOf(p[Keys.VIDEO_CONTAINER] ?: VideoContainer.MP4.name) }.getOrDefault(VideoContainer.MP4),
@@ -130,6 +140,7 @@ class YoinkSettingsStore(private val context: Context) {
     suspend fun setThemeMode(mode: ThemeMode) = update { it[Keys.THEME_MODE] = mode.name }
     suspend fun setAccentPreset(accent: AccentPreset) = update { it[Keys.ACCENT_PRESET] = accent.name }
     suspend fun setArtworkBackground(enabled: Boolean) = update { it[Keys.ARTWORK_BG] = enabled }
+    suspend fun setPlayerSkin(skin: PlayerSkin) = update { it[Keys.PLAYER_SKIN] = skin.name }
     suspend fun setClipboardSuggestions(enabled: Boolean) = update { it[Keys.CLIPBOARD_SUGGESTIONS] = enabled }
     suspend fun setVideoContainer(c: VideoContainer) = update { it[Keys.VIDEO_CONTAINER] = c.name }
     suspend fun setAudioFormat(a: AudioFormat) = update { it[Keys.AUDIO_FORMAT] = a.name }

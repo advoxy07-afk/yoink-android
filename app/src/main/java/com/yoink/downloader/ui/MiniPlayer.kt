@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.QueueMusic
@@ -26,6 +27,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yoink.downloader.designsystem.YoinkArtwork
@@ -48,16 +51,16 @@ fun PersistentMiniPlayer(
         modifier = modifier,
     ) {
         if (item == null) return@AnimatedVisibility
+        val tintedAccent = playbackState.artworkAccentColor
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 6.dp)
                 .clickable(onClick = onExpand),
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.96f),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-            tonalElevation = 6.dp,
-            shadowElevation = 8.dp,
+            shape = RoundedCornerShape(18.dp),
+            color = Color(0xFF15161E).copy(alpha = 0.96f),
+            border = BorderStroke(1.dp, tintedAccent.copy(alpha = 0.22f)),
+            shadowElevation = 10.dp,
         ) {
             Column {
                 Row(
@@ -72,20 +75,20 @@ fun PersistentMiniPlayer(
                         contentDescription = item.title,
                         isAudio = item.mediaKind == "AUDIO",
                         modifier = Modifier.size(44.dp),
-                        cornerRadius = 10.dp,
+                        cornerRadius = 11.dp,
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = item.title,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = Color.White,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = item.creator,
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = Color.White.copy(alpha = 0.65f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -94,7 +97,7 @@ fun PersistentMiniPlayer(
                         Icon(
                             imageVector = if (playbackState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                             contentDescription = if (playbackState.isPlaying) "Pause" else "Play",
-                            tint = MaterialTheme.colorScheme.onSurface,
+                            tint = tintedAccent,
                             modifier = Modifier.size(28.dp),
                         )
                     }
@@ -102,16 +105,16 @@ fun PersistentMiniPlayer(
                         Icon(
                             imageVector = Icons.Rounded.QueueMusic,
                             contentDescription = "Queue",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(22.dp),
+                            tint = Color.White.copy(alpha = 0.72f),
+                            modifier = Modifier.size(21.dp),
                         )
                     }
                 }
                 YoinkProgressBar(
                     progress = playbackState.progress,
                     height = 2.5.dp,
-                    trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
-                    barColor = MaterialTheme.colorScheme.primary,
+                    trackColor = Color.White.copy(alpha = 0.08f),
+                    barColor = tintedAccent,
                 )
             }
         }

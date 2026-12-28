@@ -173,12 +173,12 @@ fun HomeScreen(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text = "Your media. Your way.",
+                    text = "Download anything. Play it right here.",
                     style = MaterialTheme.typography.displaySmall,
                     color = MaterialTheme.colorScheme.onBackground,
                 )
                 Text(
-                    text = "Save videos and music offline. Play everything right here.",
+                    text = "Fast on-device yt-dlp downloads with a built-in ReChord-inspired player.",
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
