@@ -15,8 +15,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PlaylistEntity::class,
         PlaylistItemEntity::class,
         LyricsEntity::class,
+        SearchHistoryEntity::class,
+        SavedMediaEntity::class,
+        QueueItemEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class YoinkDatabase : RoomDatabase() {
@@ -25,6 +28,9 @@ abstract class YoinkDatabase : RoomDatabase() {
     abstract fun commandTemplateDao(): CommandTemplateDao
     abstract fun playlistDao(): PlaylistDao
     abstract fun lyricsDao(): LyricsDao
+    abstract fun searchHistoryDao(): SearchHistoryDao
+    abstract fun savedMediaDao(): SavedMediaDao
+    abstract fun queueDao(): QueueDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -69,6 +75,54 @@ abstract class YoinkDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS search_history (
+                        `query` TEXT NOT NULL PRIMARY KEY,
+                        scope TEXT NOT NULL,
+                        timestamp INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS saved_media (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        itemType TEXT NOT NULL,
+                        title TEXT NOT NULL,
+                        subtitle TEXT NOT NULL,
+                        artworkUrl TEXT,
+                        durationSeconds INTEGER NOT NULL,
+                        isFavorite INTEGER NOT NULL,
+                        lastPositionMs INTEGER NOT NULL,
+                        lastPlayedAt INTEGER,
+                        savedAt INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS playback_queue (
+                        position INTEGER NOT NULL PRIMARY KEY,
+                        mediaId TEXT NOT NULL,
+                        sourceType TEXT NOT NULL,
+                        title TEXT NOT NULL,
+                        subtitle TEXT NOT NULL,
+                        artworkUrl TEXT,
+                        durationSeconds INTEGER NOT NULL,
+                        localPath TEXT,
+                        videoId TEXT,
+                        container TEXT NOT NULL,
+                        isCurrent INTEGER NOT NULL,
+                        savedPositionMs INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         @Volatile
         private var instance: YoinkDatabase? = null
 
@@ -79,7 +133,7 @@ abstract class YoinkDatabase : RoomDatabase() {
                     YoinkDatabase::class.java,
                     "yoink.db",
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .fallbackToDestructiveMigration()
                     .build()
                     .also { instance = it }

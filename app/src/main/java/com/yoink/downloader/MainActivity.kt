@@ -19,21 +19,31 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.LibraryMusic
+import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -47,6 +57,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -58,6 +69,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yoink.downloader.core.DownloadRequestSpec
+import com.yoink.downloader.core.DownloadStatus
 import com.yoink.downloader.core.FormatChoice
 import com.yoink.downloader.core.MediaKind
 import com.yoink.downloader.core.MediaPreview
@@ -66,15 +78,26 @@ import com.yoink.downloader.core.UrlUtils
 import com.yoink.downloader.data.db.DownloadEntity
 import com.yoink.downloader.data.db.PlaylistEntity
 import com.yoink.downloader.data.db.PlaylistItemEntity
+import com.yoink.downloader.data.db.SavedMediaEntity
+import com.yoink.downloader.data.db.SearchHistoryEntity
 import com.yoink.downloader.data.settings.YoinkSettings
+import com.yoink.downloader.designsystem.YoinkGlassNavBar
+import com.yoink.downloader.designsystem.YoinkNavDestination
 import com.yoink.downloader.designsystem.YoinkTheme
+import com.yoink.downloader.innertube.YtMusicItem
+import com.yoink.downloader.playback.AudioEnhancementState
+import com.yoink.downloader.playback.EqPresets
 import com.yoink.downloader.storage.StorageHelper
 import com.yoink.downloader.ui.AddToPlaylistSheet
 import com.yoink.downloader.ui.BatchDownloadSheet
-import com.yoink.downloader.ui.DownloadsSheet
-import com.yoink.downloader.ui.HomeScreen
+import com.yoink.downloader.ui.DownloadsScreen
+import com.yoink.downloader.ui.EqualizerSheet
+import com.yoink.downloader.ui.ExploreScreen
+import com.yoink.downloader.ui.HomeFeedScreen
 import com.yoink.downloader.ui.LibraryScreen
 import com.yoink.downloader.ui.MediaPreviewSheet
+import com.yoink.downloader.ui.MusicCollectionDetailSheet
+import com.yoink.downloader.ui.MusicHomeScreen
 import com.yoink.downloader.ui.NowPlayingScreen
 import com.yoink.downloader.ui.PersistentMiniPlayer
 import com.yoink.downloader.ui.PlaylistDetailSheet
@@ -83,10 +106,17 @@ import com.yoink.downloader.ui.SettingsScreen
 import com.yoink.downloader.ui.VideoPlayerScreen
 import kotlinx.coroutines.launch
 
-private enum class YoinkTab(val label: String, val icon: ImageVector) {
-    HOME("Home", Icons.Rounded.Home),
-    LIBRARY("Library", Icons.Rounded.FolderOpen),
-    SETTINGS("Settings", Icons.Rounded.Settings),
+private enum class YoinkTab(
+    val id: String,
+    val label: String,
+    val icon: ImageVector,
+    val selectedIcon: ImageVector,
+) {
+    HOME("home", "Home", Icons.Outlined.Home, Icons.Rounded.Home),
+    EXPLORE("explore", "Explore", Icons.Outlined.Explore, Icons.Rounded.Explore),
+    MUSIC("music", "Music", Icons.Outlined.LibraryMusic, Icons.Rounded.LibraryMusic),
+    DOWNLOADS("downloads", "Downloads", Icons.Outlined.Download, Icons.Rounded.Download),
+    LIBRARY("library", "Library", Icons.Outlined.FolderOpen, Icons.Rounded.FolderOpen),
 }
 
 class MainActivity : ComponentActivity() {
@@ -95,7 +125,7 @@ class MainActivity : ComponentActivity() {
 
     private val notifPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { /* Best effort; downloads and playback still work */ }
+    ) { /* Best effort */ }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
@@ -174,6 +204,7 @@ private fun YoinkRootApp(
     val playlistItems by app.database.playlistDao().observeAllItems().collectAsStateWithLifecycle(initialValue = emptyList())
     val profiles by app.database.profileDao().observeAll().collectAsStateWithLifecycle(initialValue = emptyList())
     val templates by app.database.commandTemplateDao().observeAll().collectAsStateWithLifecycle(initialValue = emptyList())
+    val searchHistory by app.database.searchHistoryDao().observeRecent().collectAsStateWithLifecycle(initialValue = emptyList())
     val engineHealth by app.engine.health.collectAsStateWithLifecycle()
     val playbackState by app.playbackController.state.collectAsStateWithLifecycle()
 
@@ -185,14 +216,27 @@ private fun YoinkRootApp(
     var clipboardSuggestion by remember { mutableStateOf<String?>(null) }
     var activePreview by remember { mutableStateOf<MediaPreview?>(null) }
     var showBatchSheet by remember { mutableStateOf(false) }
-    var showDownloadsSheet by remember { mutableStateOf(false) }
     var showQueueSheet by remember { mutableStateOf(false) }
+    var showSettingsOverlay by remember { mutableStateOf(false) }
+    var showEqualizerSheet by remember { mutableStateOf(false) }
     var showNowPlaying by remember { mutableStateOf(false) }
     var showVideoPlayer by remember { mutableStateOf(false) }
+    var openCollection by remember { mutableStateOf<YtMusicItem?>(null) }
     var pendingDuplicateSpec by remember { mutableStateOf<DownloadRequestSpec?>(null) }
     var pendingAddToPlaylistIds by remember { mutableStateOf<List<String>?>(null) }
     var openPlaylist by remember { mutableStateOf<PlaylistEntity?>(null) }
     var engineStatusMsg by remember { mutableStateOf<String?>(null) }
+
+    val activeDownloadCount = remember(downloads) {
+        downloads.count {
+            it.parsedStatus == DownloadStatus.RUNNING ||
+                it.parsedStatus == DownloadStatus.FETCHING ||
+                it.parsedStatus == DownloadStatus.QUEUED
+        }
+    }
+    val completedMusic = remember(downloads) {
+        downloads.filter { it.parsedStatus == DownloadStatus.COMPLETED && it.mediaKind == "AUDIO" }
+    }
 
     fun inspectUrl(raw: String) {
         val normalized = UrlUtils.normalizeUrl(raw)
@@ -203,18 +247,20 @@ private fun YoinkRootApp(
         homeError = null
         isFetching = true
         scope.launch {
+            snackbarHostState.showSnackbar("Inspecting media formats...")
             app.engine.fetchPreview(normalized, settings)
                 .onSuccess { preview ->
                     activePreview = preview
                 }
                 .onFailure { err ->
                     homeError = err.localizedMessage ?: "Could not inspect this link."
+                    snackbarHostState.showSnackbar(homeError ?: "Failed to inspect URL")
                 }
             isFetching = false
         }
     }
 
-    fun playMedia(item: DownloadEntity, queueContext: List<DownloadEntity>) {
+    fun playLocalMedia(item: DownloadEntity, queueContext: List<DownloadEntity>) {
         val list = queueContext.ifEmpty { listOf(item) }
         val idx = list.indexOfFirst { it.id == item.id }.coerceAtLeast(0)
         app.playbackController.playQueue(
@@ -231,20 +277,46 @@ private fun YoinkRootApp(
         }
     }
 
-    // Back handler collapses full-screen players before leaving the app
-    BackHandler(enabled = showVideoPlayer || showNowPlaying) {
-        showVideoPlayer = false
-        showNowPlaying = false
-    }
-
-    // Sync default playback speed when connected
-    LaunchedEffect(playbackState.connected, settings.defaultPlaybackSpeed) {
-        if (playbackState.connected) {
-            app.playbackController.setPlaybackSpeed(settings.defaultPlaybackSpeed)
+    // Back handler collapses overlays before exiting app
+    BackHandler(enabled = showVideoPlayer || showNowPlaying || showSettingsOverlay) {
+        when {
+            showVideoPlayer -> showVideoPlayer = false
+            showNowPlaying -> showNowPlaying = false
+            showSettingsOverlay -> showSettingsOverlay = false
         }
     }
 
-    // Check clipboard once on foreground resume (no background polling)
+    // Sync settings with persistent playback controller
+    LaunchedEffect(
+        playbackState.connected,
+        settings.defaultPlaybackSpeed,
+        settings.sponsorBlockEnabled,
+        settings.autoplayEnabled,
+        settings.equalizerEnabled,
+        settings.equalizerPreset,
+        settings.equalizerBands,
+        settings.bassBoostStrength,
+        settings.virtualizerStrength,
+        settings.loudnessGainMb,
+    ) {
+        if (playbackState.connected) {
+            app.playbackController.setPlaybackSpeed(settings.defaultPlaybackSpeed)
+            app.playbackController.updateSponsorBlockEnabled(settings.sponsorBlockEnabled)
+            app.playbackController.updateAutoplayEnabled(settings.autoplayEnabled)
+            app.playbackController.applyAudioEnhancements(
+                AudioEnhancementState(
+                    enabled = settings.equalizerEnabled,
+                    presetName = settings.equalizerPreset,
+                    bandsMb = EqPresets.parseBands(settings.equalizerBands),
+                    bassBoost = settings.bassBoostStrength,
+                    virtualizer = settings.virtualizerStrength,
+                    loudnessGainMb = settings.loudnessGainMb,
+                )
+            )
+        }
+    }
+
+    // Check clipboard once on foreground resume
     DisposableEffect(lifecycleOwner, settings.clipboardSuggestions) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME && settings.clipboardSuggestions) {
@@ -265,6 +337,7 @@ private fun YoinkRootApp(
         if (!incomingSharedUrl.isNullOrBlank()) {
             showNowPlaying = false
             showVideoPlayer = false
+            showSettingsOverlay = false
             currentTab = YoinkTab.HOME
             urlInput = incomingSharedUrl
             onConsumeSharedUrl()
@@ -272,7 +345,17 @@ private fun YoinkRootApp(
         }
     }
 
-    // Keep live playback item favorite flag updated when toggled in Room
+    val navDestinations = remember(activeDownloadCount) {
+        YoinkTab.entries.map { tab ->
+            YoinkNavDestination(
+                id = tab.id,
+                label = tab.label,
+                icon = tab.icon,
+                selectedIcon = tab.selectedIcon,
+                badgeCount = if (tab == YoinkTab.DOWNLOADS) activeDownloadCount else 0,
+            )
+        }
+    }
     val miniBarPadding = if (playbackState.hasMedia) PaddingValues(bottom = 8.dp) else PaddingValues(0.dp)
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -291,28 +374,16 @@ private fun YoinkRootApp(
                             }
                         },
                         onTogglePlayPause = { app.playbackController.togglePlayPause() },
+                        onNext = { app.playbackController.next() },
                         onOpenQueue = { showQueueSheet = true },
                     )
-                    NavigationBar(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        tonalElevation = 0.dp,
-                    ) {
-                        YoinkTab.entries.forEach { tab ->
-                            NavigationBarItem(
-                                selected = currentTab == tab,
-                                onClick = { currentTab = tab },
-                                icon = { Icon(tab.icon, contentDescription = tab.label) },
-                                label = { Text(tab.label) },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = MaterialTheme.colorScheme.primary,
-                                    selectedTextColor = MaterialTheme.colorScheme.primary,
-                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                ),
-                            )
-                        }
-                    }
+                    YoinkGlassNavBar(
+                        destinations = navDestinations,
+                        selectedId = currentTab.id,
+                        onSelect = { id ->
+                            YoinkTab.entries.firstOrNull { it.id == id }?.let { currentTab = it }
+                        },
+                    )
                 }
             },
         ) { padding ->
@@ -322,7 +393,7 @@ private fun YoinkRootApp(
                     .padding(padding),
             ) {
                 when (currentTab) {
-                    YoinkTab.HOME -> HomeScreen(
+                    YoinkTab.HOME -> HomeFeedScreen(
                         urlInput = urlInput,
                         onUrlChange = {
                             urlInput = it
@@ -341,9 +412,24 @@ private fun YoinkRootApp(
                         onDismissClipboard = { clipboardSuggestion = null },
                         onYoinkClick = { inspectUrl(urlInput) },
                         onOpenBatch = { showBatchSheet = true },
-                        onOpenDownloadsSheet = { showDownloadsSheet = true },
-                        onOpenLibrary = { currentTab = YoinkTab.LIBRARY },
-                        onPlayMedia = { item, list -> playMedia(item, list) },
+                        onOpenSettings = { showSettingsOverlay = true },
+                        onOpenDownloadsTab = { currentTab = YoinkTab.DOWNLOADS },
+                        onOpenMusicTab = { currentTab = YoinkTab.MUSIC },
+                        onOpenLibraryTab = { currentTab = YoinkTab.LIBRARY },
+                        onPlayLocalMedia = { item, list -> playLocalMedia(item, list) },
+                        onPlayOnlineVideo = { video ->
+                            app.playbackController.playOnlineVideo(video, preferredHeight = settings.preferredStreamQuality)
+                            showNowPlaying = false
+                            showVideoPlayer = true
+                        },
+                        onDownloadUrl = { url -> inspectUrl(url) },
+                        onPlayMusicItem = { item, list ->
+                            val idx = list.indexOfFirst { it.id == item.id }.coerceAtLeast(0)
+                            app.playbackController.playOnlineMusicQueue(list, idx)
+                            showVideoPlayer = false
+                            showNowPlaying = true
+                        },
+                        onOpenMusicCollection = { openCollection = it },
                         onOpenPlaylist = { openPlaylist = it },
                         onUpdateAndRetry = {
                             scope.launch {
@@ -367,12 +453,68 @@ private fun YoinkRootApp(
                         bottomContentPadding = miniBarPadding,
                     )
 
+                    YoinkTab.EXPLORE -> ExploreScreen(
+                        searchHistory = searchHistory,
+                        onSaveSearchHistory = { q, s ->
+                            scope.launch { app.database.searchHistoryDao().upsert(SearchHistoryEntity(q, s)) }
+                        },
+                        onDeleteSearchHistory = { q ->
+                            scope.launch { app.database.searchHistoryDao().delete(q) }
+                        },
+                        onClearSearchHistory = {
+                            scope.launch { app.database.searchHistoryDao().clearAll() }
+                        },
+                        onPlayVideo = { video ->
+                            app.playbackController.playOnlineVideo(video, preferredHeight = settings.preferredStreamQuality)
+                            showNowPlaying = false
+                            showVideoPlayer = true
+                        },
+                        onDownloadUrl = { inspectUrl(it) },
+                        onPlayMusicItem = { item, list ->
+                            val idx = list.indexOfFirst { it.id == item.id }.coerceAtLeast(0)
+                            app.playbackController.playOnlineMusicQueue(list, idx)
+                            showVideoPlayer = false
+                            showNowPlaying = true
+                        },
+                        onOpenMusicCollection = { openCollection = it },
+                        bottomContentPadding = miniBarPadding,
+                    )
+
+                    YoinkTab.MUSIC -> MusicHomeScreen(
+                        localMusic = completedMusic,
+                        currentMediaId = playbackState.currentMedia?.id,
+                        onPlayLocalMusic = { item, list -> playLocalMedia(item, list) },
+                        onPlayMusicItem = { item, list ->
+                            val idx = list.indexOfFirst { it.id == item.id }.coerceAtLeast(0)
+                            app.playbackController.playOnlineMusicQueue(list, idx)
+                            showVideoPlayer = false
+                            showNowPlaying = true
+                        },
+                        onOpenCollection = { openCollection = it },
+                        onDownloadUrl = { inspectUrl(it) },
+                        onOpenEqualizer = { showEqualizerSheet = true },
+                        bottomContentPadding = miniBarPadding,
+                    )
+
+                    YoinkTab.DOWNLOADS -> DownloadsScreen(
+                        downloads = downloads,
+                        customOutputDir = settings.customOutputDir,
+                        onPlayItem = { item -> playLocalMedia(item, downloads) },
+                        onCancel = { app.queueManager.cancel(it) },
+                        onRetry = { app.queueManager.retry(it) },
+                        onDelete = { app.queueManager.delete(it) },
+                        onClearCompleted = { app.queueManager.clearCompleted() },
+                        onClearFailed = { app.queueManager.clearFailed() },
+                        onOpenBatch = { showBatchSheet = true },
+                        bottomContentPadding = miniBarPadding,
+                    )
+
                     YoinkTab.LIBRARY -> LibraryScreen(
                         downloads = downloads,
                         recentlyPlayed = recentlyPlayed,
                         playlists = playlists,
                         playlistItems = playlistItems,
-                        onPlayItem = { item, list -> playMedia(item, list) },
+                        onPlayItem = { item, list -> playLocalMedia(item, list) },
                         onPlayNext = { item ->
                             app.playbackController.playNext(item)
                             scope.launch { snackbarHostState.showSnackbar("Playing next") }
@@ -405,43 +547,72 @@ private fun YoinkRootApp(
                         },
                         bottomContentPadding = miniBarPadding,
                     )
-
-                    YoinkTab.SETTINGS -> SettingsScreen(
-                        settings = settings,
-                        settingsStore = app.settingsStore,
-                        scope = scope,
-                        engineHealth = engineHealth,
-                        downloads = downloads,
-                        profiles = profiles,
-                        templates = templates,
-                        statusMessage = engineStatusMsg,
-                        onPlaybackSpeedChanged = { app.playbackController.setPlaybackSpeed(it) },
-                        onUpdateEngine = {
-                            scope.launch {
-                                engineStatusMsg = "Checking yt-dlp updates..."
-                                app.engine.updateYtDlp(settings.useNightlyChannel)
-                                    .onSuccess { msg ->
-                                        engineStatusMsg = msg
-                                        app.settingsStore.recordEngineVersion(app.engine.health.value.ytDlpVersion)
-                                    }
-                                    .onFailure { err ->
-                                        engineStatusMsg = err.localizedMessage ?: "Update failed"
-                                    }
-                            }
-                        },
-                        onCleanupTemp = {
-                            val removed = StorageHelper.cleanTempPartFiles(context)
-                            scope.launch {
-                                snackbarHostState.showSnackbar("Cleaned $removed temporary file${if (removed == 1) "" else "s"}")
-                            }
-                        },
-                        bottomContentPadding = miniBarPadding,
-                    )
                 }
             }
         }
 
-        // Full-screen Now Playing (audio + synced LRC lyrics)
+        // Settings full-screen overlay
+        AnimatedVisibility(
+            visible = showSettingsOverlay,
+            enter = slideInVertically(initialOffsetY = { it / 4 }) + fadeIn(),
+            exit = slideOutVertically(targetOffsetY = { it / 4 }) + fadeOut(),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background)
+                    .statusBarsPadding(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = { showSettingsOverlay = false }) {
+                        Icon(Icons.Rounded.ArrowBack, contentDescription = "Back")
+                    }
+                    Text(
+                        text = "Settings",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                }
+                SettingsScreen(
+                    settings = settings,
+                    settingsStore = app.settingsStore,
+                    scope = scope,
+                    engineHealth = engineHealth,
+                    downloads = downloads,
+                    profiles = profiles,
+                    templates = templates,
+                    statusMessage = engineStatusMsg,
+                    onPlaybackSpeedChanged = { app.playbackController.setPlaybackSpeed(it) },
+                    onUpdateEngine = {
+                        scope.launch {
+                            engineStatusMsg = "Checking yt-dlp updates..."
+                            app.engine.updateYtDlp(settings.useNightlyChannel)
+                                .onSuccess { msg ->
+                                    engineStatusMsg = msg
+                                    app.settingsStore.recordEngineVersion(app.engine.health.value.ytDlpVersion)
+                                }
+                                .onFailure { err ->
+                                    engineStatusMsg = err.localizedMessage ?: "Update failed"
+                                }
+                        }
+                    },
+                    onCleanupTemp = {
+                        val removed = StorageHelper.cleanTempPartFiles(context)
+                        scope.launch {
+                            snackbarHostState.showSnackbar("Cleaned $removed temporary file${if (removed == 1) "" else "s"}")
+                        }
+                    },
+                    bottomContentPadding = PaddingValues(bottom = 24.dp),
+                )
+            }
+        }
+
+        // Full-screen Now Playing (Apple Music x ReChord: Default, Vinyl, Poster, Tape Deck + Synced Lyrics)
         AnimatedVisibility(
             visible = showNowPlaying && playbackState.hasMedia,
             enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
@@ -460,7 +631,13 @@ private fun YoinkRootApp(
                 onCycleRepeat = { app.playbackController.cycleRepeatMode() },
                 onSetSpeed = { app.playbackController.setPlaybackSpeed(it) },
                 onToggleFavorite = { id, fav ->
-                    scope.launch { app.database.downloadDao().setFavorite(id, fav) }
+                    scope.launch {
+                        if (playbackState.currentMedia?.isOnline == true) {
+                            app.database.savedMediaDao().setFavorite(id, fav)
+                        } else {
+                            app.database.downloadDao().setFavorite(id, fav)
+                        }
+                    }
                 },
                 onOpenQueue = { showQueueSheet = true },
                 onSetSkin = { skin ->
@@ -469,7 +646,7 @@ private fun YoinkRootApp(
             )
         }
 
-        // Full-screen native Video Player
+        // Full-screen unified Video Watch Player (offline local + online YouTube streams)
         AnimatedVisibility(
             visible = showVideoPlayer && playbackState.hasMedia,
             enter = fadeIn(),
@@ -480,21 +657,76 @@ private fun YoinkRootApp(
                 controller = app.playbackController,
                 onDismiss = { showVideoPlayer = false },
                 onEnterPip = onEnterPip,
+                onDownloadUrl = { url ->
+                    showVideoPlayer = false
+                    inspectUrl(url)
+                },
+                onPlayRelatedVideo = { rel ->
+                    app.playbackController.playOnlineVideo(rel, preferredHeight = settings.preferredStreamQuality)
+                },
+                onSaveVideo = {
+                    val m = playbackState.currentMedia ?: return@VideoPlayerScreen
+                    scope.launch {
+                        app.database.savedMediaDao().upsert(
+                            SavedMediaEntity(
+                                id = m.id,
+                                itemType = "VIDEO",
+                                title = m.title,
+                                subtitle = m.subtitle,
+                                artworkUrl = m.artworkUrl,
+                                durationSeconds = m.durationSeconds,
+                                isFavorite = true,
+                            )
+                        )
+                        snackbarHostState.showSnackbar("Saved to Library")
+                    }
+                },
+                onSwitchToAudioPlayer = {
+                    showVideoPlayer = false
+                    showNowPlaying = true
+                },
             )
         }
     }
 
-    // Downloads Sheet
-    if (showDownloadsSheet) {
-        DownloadsSheet(
-            downloads = downloads,
-            onDismiss = { showDownloadsSheet = false },
-            onPlayItem = { item -> playMedia(item, downloads) },
-            onCancel = { app.queueManager.cancel(it) },
-            onRetry = { app.queueManager.retry(it) },
-            onDelete = { app.queueManager.delete(it) },
-            onClearCompleted = { app.queueManager.clearCompleted() },
-            onClearFailed = { app.queueManager.clearFailed() },
+    // Equalizer & Audio Enhancements Sheet
+    if (showEqualizerSheet) {
+        EqualizerSheet(
+            state = playbackState.enhancements,
+            onUpdate = { next ->
+                app.playbackController.applyAudioEnhancements(next)
+                scope.launch {
+                    app.settingsStore.setEqualizerState(
+                        enabled = next.enabled,
+                        preset = next.presetName,
+                        bands = EqPresets.formatBands(next.bandsMb),
+                        bassBoost = next.bassBoost,
+                        virtualizer = next.virtualizer,
+                        loudnessGainMb = next.loudnessGainMb,
+                    )
+                }
+            },
+            onDismiss = { showEqualizerSheet = false },
+        )
+    }
+
+    // Music Collection Detail Sheet (Album / Artist / Playlist)
+    openCollection?.let { col ->
+        MusicCollectionDetailSheet(
+            item = col,
+            currentMediaId = playbackState.currentMedia?.id,
+            onDismiss = { openCollection = null },
+            onPlayTracks = { tracks, startIdx ->
+                openCollection = null
+                app.playbackController.playOnlineMusicQueue(tracks, startIdx)
+                showVideoPlayer = false
+                showNowPlaying = true
+            },
+            onOpenNestedCollection = { openCollection = it },
+            onDownloadUrl = { url ->
+                openCollection = null
+                inspectUrl(url)
+            },
         )
     }
 
@@ -504,10 +736,10 @@ private fun YoinkRootApp(
             playbackState = playbackState,
             onDismiss = { showQueueSheet = false },
             onPlayIndex = { idx ->
-                val target = playbackState.queue.getOrNull(idx) ?: return@QueueBottomSheet
-                app.playbackController.playQueue(playbackState.queue, idx, resumeLastPosition = false)
+                val target = playbackState.mediaQueue.getOrNull(idx) ?: return@QueueBottomSheet
+                app.playbackController.playMediaAtIndex(idx)
                 showQueueSheet = false
-                if (target.mediaKind == "VIDEO") {
+                if (target.isVideo) {
                     showNowPlaying = false
                     showVideoPlayer = true
                 } else {
@@ -608,9 +840,7 @@ private fun YoinkRootApp(
                 scope.launch { snackbarHostState.showSnackbar("Added ${list.size} items to queue") }
             },
             onRemoveTrack = { downloadId ->
-                scope.launch {
-                    app.database.playlistDao().removeItem(freshPlaylist.id, downloadId)
-                }
+                scope.launch { app.database.playlistDao().removeItem(freshPlaylist.id, downloadId) }
             },
             onMoveTrack = { from, to ->
                 if (from in resolvedItems.indices && to in resolvedItems.indices) {
@@ -656,8 +886,8 @@ private fun YoinkRootApp(
                         pendingDuplicateSpec = spec
                     } else {
                         app.queueManager.enqueue(spec, settings)
-                        showDownloadsSheet = true
-                        snackbarHostState.showSnackbar("Added to queue")
+                        currentTab = YoinkTab.DOWNLOADS
+                        snackbarHostState.showSnackbar("Added to download queue")
                     }
                 }
             },
@@ -688,7 +918,7 @@ private fun YoinkRootApp(
                             added++
                         }
                     }
-                    showDownloadsSheet = true
+                    currentTab = YoinkTab.DOWNLOADS
                     snackbarHostState.showSnackbar("Queued $added playlist item${if (added == 1) "" else "s"}")
                 }
             },
@@ -742,7 +972,7 @@ private fun YoinkRootApp(
                             settings,
                         )
                     }
-                    showDownloadsSheet = true
+                    currentTab = YoinkTab.DOWNLOADS
                     snackbarHostState.showSnackbar("Queued ${urls.size} link${if (urls.size == 1) "" else "s"}")
                 }
             },
@@ -761,7 +991,7 @@ private fun YoinkRootApp(
                         pendingDuplicateSpec = null
                         scope.launch {
                             app.queueManager.enqueue(spec, settings)
-                            showDownloadsSheet = true
+                            currentTab = YoinkTab.DOWNLOADS
                         }
                     }
                 ) { Text("Download again") }

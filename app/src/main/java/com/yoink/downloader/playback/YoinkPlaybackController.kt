@@ -23,6 +23,19 @@ import coil.request.ImageRequest
 import coil.request.SuccessResult
 import com.yoink.downloader.data.db.DownloadDao
 import com.yoink.downloader.data.db.DownloadEntity
+import com.yoink.downloader.data.db.QueueDao
+import com.yoink.downloader.data.db.SavedMediaDao
+import com.yoink.downloader.data.db.SavedMediaEntity
+import com.yoink.downloader.innertube.SponsorBlockClient
+import com.yoink.downloader.innertube.SponsorSegment
+import com.yoink.downloader.innertube.YouTubeInnerTubeService
+import com.yoink.downloader.innertube.YouTubeMusicService
+import com.yoink.downloader.innertube.YtChapter
+import com.yoink.downloader.innertube.YtMusicItem
+import com.yoink.downloader.innertube.YtStreamFormat
+import com.yoink.downloader.innertube.YtVideo
+import com.yoink.downloader.innertube.YtVideoDetails
+import com.yoink.downloader.storage.StorageHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -40,15 +53,16 @@ data class PlaybackUiState(
     val connected: Boolean = false,
     val isPlaying: Boolean = false,
     val isBuffering: Boolean = false,
+    val isResolvingStream: Boolean = false,
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
-    val currentItem: DownloadEntity? = null,
-    val queue: List<DownloadEntity> = emptyList(),
+    val currentMedia: PlaybackMediaItem? = null,
+    val mediaQueue: List<PlaybackMediaItem> = emptyList(),
     val currentIndex: Int = -1,
     val shuffleEnabled: Boolean = false,
     val repeatMode: Int = Player.REPEAT_MODE_OFF,
     val playbackSpeed: Float = 1.0f,
-    val artworkAccentColor: Color = Color(0xFF9E8CFF),
+    val artworkAccentColor: Color = Color(0xFFA78BFA),
     val meshColors: List<Color> = listOf(
         Color(0xFF3A1C71),
         Color(0xFF6B4EFF),
@@ -57,28 +71,93 @@ data class PlaybackUiState(
     ),
     val audioSpecLine: String = "",
     val errorMessage: String? = null,
+    // Online video & Flow features
+    val activeVideoDetails: YtVideoDetails? = null,
+    val selectedQualityHeight: Int? = null,
+    val sponsorSegments: List<SponsorSegment> = emptyList(),
+    val sponsorSkipToast: String? = null,
+    val sponsorBlockEnabled: Boolean = true,
+    val autoplayEnabled: Boolean = true,
+    val enhancements: AudioEnhancementState = AudioEnhancementState(),
 ) {
-    val hasMedia: Boolean get() = currentItem != null
-    val isVideo: Boolean get() = currentItem?.mediaKind == "VIDEO"
+    val hasMedia: Boolean get() = currentMedia != null
+    val isVideo: Boolean get() = currentMedia?.isVideo == true
+    val chapters: List<YtChapter> get() = activeVideoDetails?.chapters.orEmpty()
+    val relatedVideos: List<YtVideo> get() = activeVideoDetails?.relatedVideos.orEmpty()
+    val availableQualities: List<Int> get() = activeVideoDetails?.availableHeights.orEmpty()
+    val currentItem: DownloadEntity?
+        get() = currentMedia?.localEntity ?: currentMedia?.let { m ->
+            // Lightweight view adapter for existing local UI components
+            DownloadEntity(
+                id = m.id,
+                url = m.watchUrl,
+                title = m.title,
+                creator = m.subtitle,
+                platform = when (m.sourceType) {
+                    MediaSourceType.YOUTUBE_MUSIC -> "YouTube Music"
+                    MediaSourceType.YOUTUBE_VIDEO -> "YouTube"
+                    MediaSourceType.LOCAL -> "Local"
+                },
+                thumbnailUrl = m.artworkUrl,
+                durationSeconds = m.durationSeconds,
+                mediaKind = if (m.isVideo) "VIDEO" else "AUDIO",
+                formatLabel = if (m.isOnline) "Stream" else m.container,
+                container = m.container,
+                selector = "",
+                status = "COMPLETED",
+                filePath = m.localPath,
+                isFavorite = m.isFavorite,
+                lastPositionMs = m.lastPositionMs,
+            )
+        }
+    val queue: List<DownloadEntity>
+        get() = mediaQueue.map { m ->
+            m.localEntity ?: DownloadEntity(
+                id = m.id,
+                url = m.watchUrl,
+                title = m.title,
+                creator = m.subtitle,
+                platform = when (m.sourceType) {
+                    MediaSourceType.YOUTUBE_MUSIC -> "YouTube Music"
+                    MediaSourceType.YOUTUBE_VIDEO -> "YouTube"
+                    MediaSourceType.LOCAL -> "Local"
+                },
+                thumbnailUrl = m.artworkUrl,
+                durationSeconds = m.durationSeconds,
+                mediaKind = if (m.isVideo) "VIDEO" else "AUDIO",
+                formatLabel = if (m.isOnline) "Stream" else m.container,
+                container = m.container,
+                selector = "",
+                status = "COMPLETED",
+                filePath = m.localPath,
+                isFavorite = m.isFavorite,
+                lastPositionMs = m.lastPositionMs,
+            )
+        }
     val progress: Float
         get() = if (durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
 }
 
 /**
  * Single lifecycle-aware controller connected to YoinkPlaybackService via Media3 MediaController.
- * Never recreates ExoPlayer across screen navigations.
+ * Plays offline downloaded media AND online YouTube / YouTube Music streams continuously.
  */
 class YoinkPlaybackController(
     private val context: Context,
     private val downloadDao: DownloadDao,
+    private val queueDao: QueueDao? = null,
+    private val savedMediaDao: SavedMediaDao? = null,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val imageLoader = ImageLoader(context)
 
     private var mediaController: MediaController? = null
     private var positionPollJob: Job? = null
+    private var streamResolveJob: Job? = null
+    private var autoplayJob: Job? = null
     private var lastSavedPosMs = 0L
-    private var queueMap = mutableMapOf<String, DownloadEntity>()
+    private var skippedSegmentStarts = mutableSetOf<Long>()
+    private var restoredQueueOnce = false
 
     private val _state = MutableStateFlow(PlaybackUiState())
     val state: StateFlow<PlaybackUiState> = _state.asStateFlow()
@@ -104,46 +183,99 @@ class YoinkPlaybackController(
                         )
                     }
                     startPositionTicker()
+                    if (!restoredQueueOnce && ctrl.mediaItemCount == 0) {
+                        restoredQueueOnce = true
+                        restorePersistedQueue()
+                    }
                 }
             },
             ContextCompat.getMainExecutor(context),
         )
     }
 
+    private fun restorePersistedQueue() {
+        val dao = queueDao ?: return
+        scope.launch(Dispatchers.IO) {
+            val saved = dao.getAll()
+            if (saved.isEmpty()) return@launch
+            val items = saved.map { PlaybackMediaItem.fromQueueEntity(it) }
+            val currentIdx = saved.indexOfFirst { it.isCurrent }.coerceAtLeast(0)
+            val current = items.getOrNull(currentIdx) ?: return@launch
+            _state.update {
+                it.copy(
+                    mediaQueue = items,
+                    currentMedia = current,
+                    currentIndex = currentIdx,
+                    positionMs = current.lastPositionMs,
+                )
+            }
+            extractArtworkColor(current.artworkUrl)
+        }
+    }
+
+    private fun persistQueueSnapshot() {
+        val dao = queueDao ?: return
+        val snap = _state.value
+        val items = snap.mediaQueue
+        val idx = snap.currentIndex
+        val pos = snap.positionMs
+        scope.launch(Dispatchers.IO) {
+            if (items.isEmpty()) {
+                dao.clear()
+            } else {
+                dao.replaceAll(
+                    items.take(80).mapIndexed { i, m ->
+                        m.toQueueEntity(position = i, isCurrent = i == idx, savedPosMs = if (i == idx) pos else m.lastPositionMs)
+                    }
+                )
+            }
+        }
+    }
+
     private val playerListener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             _state.update { it.copy(isPlaying = isPlaying) }
-            if (!isPlaying) persistCurrentPosition()
+            if (!isPlaying) {
+                persistCurrentPosition()
+                persistQueueSnapshot()
+            }
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
             val ctrl = mediaController ?: return
+            val dur = ctrl.duration.coerceAtLeast(0L)
             _state.update {
                 it.copy(
                     isBuffering = playbackState == Player.STATE_BUFFERING,
-                    durationMs = ctrl.duration.coerceAtLeast(0L),
+                    durationMs = if (dur > 0L) dur else it.durationMs,
                     positionMs = ctrl.currentPosition.coerceAtLeast(0L),
                 )
             }
-            if (playbackState == Player.STATE_ENDED) persistCurrentPosition()
+            if (playbackState == Player.STATE_ENDED) {
+                persistCurrentPosition()
+                // Advance cleanly inside mixed local/online queue
+                val s = _state.value
+                if (s.repeatMode != Player.REPEAT_MODE_ONE && s.currentIndex in 0 until s.mediaQueue.lastIndex) {
+                    playMediaAtIndex(s.currentIndex + 1)
+                }
+            }
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             val id = mediaItem?.mediaId ?: return
-            val entity = queueMap[id] ?: return
-            val ctrl = mediaController
-            _state.update {
-                it.copy(
-                    currentItem = entity,
-                    currentIndex = ctrl?.currentMediaItemIndex ?: it.currentIndex,
-                    durationMs = (ctrl?.duration ?: 0L).coerceAtLeast(0L),
-                    positionMs = (ctrl?.currentPosition ?: 0L).coerceAtLeast(0L),
-                    errorMessage = null,
-                )
+            val s = _state.value
+            val nextIdx = s.mediaQueue.indexOfFirst { it.id == id }
+            if (nextIdx >= 0 && nextIdx != s.currentIndex) {
+                val target = s.mediaQueue[nextIdx]
+                _state.update {
+                    it.copy(
+                        currentMedia = target,
+                        currentIndex = nextIdx,
+                        errorMessage = null,
+                    )
+                }
+                onTrackActivated(target)
             }
-            scope.launch(Dispatchers.IO) { downloadDao.incrementPlayCount(entity.id) }
-            extractArtworkColor(entity.thumbnailUrl)
-            extractAudioSpec(entity)
         }
 
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
@@ -155,11 +287,16 @@ class YoinkPlaybackController(
         }
 
         override fun onPlayerError(error: PlaybackException) {
-            _state.update {
-                it.copy(
-                    isPlaying = false,
-                    errorMessage = error.localizedMessage ?: "Playback failed for this file.",
-                )
+            val cur = _state.value.currentMedia
+            if (cur?.isOnline == true && !cur.videoId.isNullOrBlank()) {
+                _state.update { it.copy(errorMessage = "Stream error — tap retry or download offline.") }
+            } else {
+                _state.update {
+                    it.copy(
+                        isPlaying = false,
+                        errorMessage = error.localizedMessage ?: "Playback failed for this file.",
+                    )
+                }
             }
         }
     }
@@ -169,6 +306,7 @@ class YoinkPlaybackController(
         positionPollJob = scope.launch {
             while (isActive) {
                 val ctrl = mediaController
+                val snap = _state.value
                 if (ctrl != null && ctrl.mediaItemCount > 0) {
                     val pos = ctrl.currentPosition.coerceAtLeast(0L)
                     val dur = ctrl.duration.coerceAtLeast(0L)
@@ -179,27 +317,101 @@ class YoinkPlaybackController(
                             isPlaying = ctrl.isPlaying,
                         )
                     }
+                    // SponsorBlock auto-skip check for online videos
+                    if (snap.sponsorBlockEnabled && snap.isVideo && snap.sponsorSegments.isNotEmpty() && ctrl.isPlaying) {
+                        snap.sponsorSegments.firstOrNull { seg ->
+                            seg.startMs !in skippedSegmentStarts && pos in seg.startMs until (seg.endMs - 500L)
+                        }?.let { seg ->
+                            skippedSegmentStarts.add(seg.startMs)
+                            ctrl.seekTo(seg.endMs)
+                            val label = seg.category.replaceFirstChar { it.uppercase() }
+                            _state.update { it.copy(sponsorSkipToast = "Skipped $label segment") }
+                            scope.launch {
+                                delay(2_400L)
+                                _state.update { it.copy(sponsorSkipToast = null) }
+                            }
+                        }
+                    }
                     if (ctrl.isPlaying && kotlin.math.abs(pos - lastSavedPosMs) > 5_000L) {
                         persistCurrentPosition()
                     }
                 }
-                delay(300L)
+                delay(250L)
             }
         }
     }
 
     private fun persistCurrentPosition() {
-        val current = _state.value.currentItem ?: return
+        val current = _state.value.currentMedia ?: return
         val pos = mediaController?.currentPosition?.coerceAtLeast(0L) ?: return
         lastSavedPosMs = pos
         scope.launch(Dispatchers.IO) {
-            downloadDao.updatePlaybackPosition(current.id, pos)
+            if (current.sourceType == MediaSourceType.LOCAL) {
+                downloadDao.updatePlaybackPosition(current.id, pos)
+            } else {
+                savedMediaDao?.updatePlaybackPosition(current.id, pos)
+            }
         }
     }
 
-    private fun toMediaItem(entity: DownloadEntity, externalSubUri: Uri? = null): MediaItem? {
+    private fun onTrackActivated(item: PlaybackMediaItem) {
+        skippedSegmentStarts.clear()
+        extractArtworkColor(item.artworkUrl)
+        if (item.sourceType == MediaSourceType.LOCAL) {
+            scope.launch(Dispatchers.IO) { downloadDao.incrementPlayCount(item.id) }
+            item.localEntity?.let { extractAudioSpec(it) }
+            _state.update { it.copy(activeVideoDetails = null, sponsorSegments = emptyList()) }
+        } else {
+            scope.launch(Dispatchers.IO) {
+                val existing = savedMediaDao?.getById(item.id)
+                savedMediaDao?.upsert(
+                    SavedMediaEntity(
+                        id = item.id,
+                        itemType = if (item.sourceType == MediaSourceType.YOUTUBE_MUSIC) "TRACK" else "VIDEO",
+                        title = item.title,
+                        subtitle = item.subtitle,
+                        artworkUrl = item.artworkUrl,
+                        durationSeconds = item.durationSeconds,
+                        isFavorite = existing?.isFavorite ?: false,
+                        lastPositionMs = item.lastPositionMs,
+                        lastPlayedAt = System.currentTimeMillis(),
+                        savedAt = existing?.savedAt ?: System.currentTimeMillis(),
+                    )
+                )
+            }
+            _state.update {
+                it.copy(audioSpecLine = if (item.sourceType == MediaSourceType.YOUTUBE_MUSIC) "YouTube Music · Stream" else "YouTube · Stream")
+            }
+            // Autoplay radio expansion when playing near end of YouTube Music queue
+            val s = _state.value
+            if (s.autoplayEnabled && item.sourceType == MediaSourceType.YOUTUBE_MUSIC &&
+                !item.videoId.isNullOrBlank() && s.mediaQueue.size - s.currentIndex <= 2
+            ) {
+                fetchAutoplayAdditions(item.videoId)
+            }
+        }
+        persistQueueSnapshot()
+    }
+
+    private fun fetchAutoplayAdditions(videoId: String) {
+        autoplayJob?.cancel()
+        autoplayJob = scope.launch(Dispatchers.IO) {
+            val radio = YouTubeMusicService.getRadioQueue(videoId).getOrNull().orEmpty()
+            if (radio.isEmpty()) return@launch
+            _state.update { st ->
+                val existingIds = st.mediaQueue.map { it.id }.toSet()
+                val additions = radio
+                    .map { PlaybackMediaItem.fromYtMusic(it) }
+                    .filter { it.id !in existingIds }
+                    .take(10)
+                st.copy(mediaQueue = st.mediaQueue + additions)
+            }
+        }
+    }
+
+    private fun toLocalMediaItem(entity: DownloadEntity, externalSubUri: Uri? = null): MediaItem? {
         val path = entity.filePath ?: return null
-        if (!com.yoink.downloader.storage.StorageHelper.mediaExists(context, path)) return null
+        if (!StorageHelper.mediaExists(context, path)) return null
         val mediaUri = if (path.startsWith("content://")) Uri.parse(path) else Uri.fromFile(File(path))
 
         val metadata = MediaMetadata.Builder()
@@ -229,6 +441,8 @@ class YoinkPlaybackController(
         return builder.build()
     }
 
+    // ---------- Public Playback APIs ----------
+
     fun playQueue(
         items: List<DownloadEntity>,
         startIndex: Int = 0,
@@ -236,7 +450,7 @@ class YoinkPlaybackController(
     ) {
         connect()
         val ctrl = mediaController
-        val valid = items.filter { com.yoink.downloader.storage.StorageHelper.mediaExists(context, it.filePath) }
+        val valid = items.filter { StorageHelper.mediaExists(context, it.filePath) }
         if (valid.isEmpty()) {
             _state.update { it.copy(errorMessage = "File is missing on device storage.") }
             return
@@ -244,10 +458,8 @@ class YoinkPlaybackController(
 
         val safeIndex = startIndex.coerceIn(0, valid.lastIndex)
         val target = valid[safeIndex]
-        queueMap = valid.associateBy { it.id }.toMutableMap()
 
         if (ctrl == null) {
-            // Retry shortly after async MediaController finishes connecting
             scope.launch {
                 delay(250L)
                 playQueue(valid, safeIndex, resumeLastPosition)
@@ -255,7 +467,7 @@ class YoinkPlaybackController(
             return
         }
 
-        val mediaItems = valid.mapNotNull { toMediaItem(it) }
+        val mediaItems = valid.mapNotNull { toLocalMediaItem(it) }
         val startPos = if (resumeLastPosition && target.lastPositionMs > 3_000L &&
             (target.durationSeconds <= 0 || target.lastPositionMs < target.durationSeconds * 1000L - 5_000L)
         ) {
@@ -264,102 +476,387 @@ class YoinkPlaybackController(
             0L
         }
 
+        val unified = valid.map { PlaybackMediaItem.fromDownload(it) }
         ctrl.setMediaItems(mediaItems, safeIndex, startPos)
         ctrl.prepare()
         ctrl.play()
 
         _state.update {
             it.copy(
-                currentItem = target,
-                queue = valid,
+                currentMedia = unified[safeIndex],
+                mediaQueue = unified,
                 currentIndex = safeIndex,
                 positionMs = startPos,
+                isResolvingStream = false,
                 errorMessage = null,
             )
         }
-        scope.launch(Dispatchers.IO) { downloadDao.incrementPlayCount(target.id) }
-        extractArtworkColor(target.thumbnailUrl)
-        extractAudioSpec(target)
+        onTrackActivated(unified[safeIndex])
     }
 
-    fun playNext(entity: DownloadEntity) {
-        val ctrl = mediaController ?: run {
-            playQueue(listOf(entity), 0)
-            return
-        }
-        val mediaItem = toMediaItem(entity) ?: return
-        queueMap[entity.id] = entity
-        val insertIdx = (ctrl.currentMediaItemIndex + 1).coerceAtMost(ctrl.mediaItemCount)
-        ctrl.addMediaItem(insertIdx, mediaItem)
-        val updatedQueue = _state.value.queue.toMutableList().apply {
-            add(insertIdx.coerceIn(0, size), entity)
-        }
-        _state.update { it.copy(queue = updatedQueue) }
-    }
-
-    fun addToQueue(entity: DownloadEntity) {
-        val ctrl = mediaController ?: run {
-            playQueue(listOf(entity), 0)
-            return
-        }
-        if (ctrl.mediaItemCount == 0) {
-            playQueue(listOf(entity), 0)
-            return
-        }
-        val mediaItem = toMediaItem(entity) ?: return
-        queueMap[entity.id] = entity
-        ctrl.addMediaItem(mediaItem)
-        _state.update { it.copy(queue = it.queue + entity) }
-    }
-
-    fun removeFromQueue(index: Int) {
-        val ctrl = mediaController ?: return
-        if (index !in 0 until ctrl.mediaItemCount) return
-        ctrl.removeMediaItem(index)
-        val nextQueue = _state.value.queue.toMutableList().apply {
-            if (index in indices) removeAt(index)
-        }
+    /**
+     * Streams a YouTube video online using Flow's multi-client InnerTube ladder
+     * (VISIONOS → ANDROID_VR → TVHTML5_SIMPLY), plus chapters, related videos, and SponsorBlock!
+     */
+    fun playOnlineVideo(
+        video: YtVideo,
+        preferredHeight: Int = 720,
+        audioOnly: Boolean = false,
+    ) {
+        connect()
+        val unified = PlaybackMediaItem.fromYtVideo(video).copy(isVideo = !audioOnly)
+        val queue = listOf(unified)
         _state.update {
             it.copy(
-                queue = nextQueue,
-                currentIndex = ctrl.currentMediaItemIndex,
-                currentItem = nextQueue.getOrNull(ctrl.currentMediaItemIndex),
+                currentMedia = unified,
+                mediaQueue = queue,
+                currentIndex = 0,
+                positionMs = 0L,
+                durationMs = video.durationSeconds * 1000L,
+                isResolvingStream = true,
+                isPlaying = false,
+                errorMessage = null,
+                activeVideoDetails = null,
+                sponsorSegments = emptyList(),
+            )
+        }
+        extractArtworkColor(video.thumbnailUrl)
+
+        streamResolveJob?.cancel()
+        streamResolveJob = scope.launch {
+            // Fetch SponsorBlock segments in parallel
+            launch(Dispatchers.IO) {
+                val segs = SponsorBlockClient.getSkipSegments(video.id)
+                _state.update { it.copy(sponsorSegments = segs) }
+            }
+
+            val result = YouTubeInnerTubeService.resolveStreams(video.id)
+            result.onSuccess { details ->
+                val chosenStream = pickBestStream(details.streams, preferredHeight, audioOnly)
+                if (chosenStream == null) {
+                    _state.update {
+                        it.copy(
+                            isResolvingStream = false,
+                            errorMessage = "No direct stream available. Try downloading via yt-dlp!",
+                            activeVideoDetails = details,
+                        )
+                    }
+                    return@onSuccess
+                }
+                val ctrl = mediaController ?: run {
+                    delay(250L)
+                    mediaController
+                } ?: return@onSuccess
+
+                val meta = MediaMetadata.Builder()
+                    .setTitle(details.video.title.ifBlank { video.title })
+                    .setArtist(details.video.channelName.ifBlank { video.channelName })
+                    .setArtworkUri((details.video.thumbnailUrl ?: video.thumbnailUrl)?.let { Uri.parse(it) })
+                    .build()
+                val mediaItem = MediaItem.Builder()
+                    .setMediaId(unified.id)
+                    .setUri(chosenStream.url)
+                    .setMediaMetadata(meta)
+                    .build()
+
+                ctrl.setMediaItem(mediaItem)
+                ctrl.prepare()
+                ctrl.play()
+
+                val updatedMedia = unified.copy(
+                    title = details.video.title.ifBlank { video.title },
+                    subtitle = details.video.channelName.ifBlank { video.channelName },
+                    durationSeconds = details.video.durationSeconds.takeIf { it > 0 } ?: video.durationSeconds,
+                )
+                _state.update {
+                    it.copy(
+                        currentMedia = updatedMedia,
+                        mediaQueue = listOf(updatedMedia),
+                        isResolvingStream = false,
+                        activeVideoDetails = details,
+                        selectedQualityHeight = chosenStream.height.takeIf { h -> h > 0 },
+                        durationMs = updatedMedia.durationSeconds * 1000L,
+                        audioSpecLine = "${details.clientUsed?.clientName ?: "Stream"} · ${chosenStream.displayLabel}",
+                    )
+                }
+                onTrackActivated(updatedMedia)
+            }.onFailure { err ->
+                _state.update {
+                    it.copy(
+                        isResolvingStream = false,
+                        errorMessage = err.localizedMessage ?: "Failed to load stream. Try downloading it instead.",
+                    )
+                }
+            }
+        }
+    }
+
+    /**
+     * Switches resolution on the currently playing online YouTube video without losing position.
+     */
+    fun switchStreamQuality(height: Int) {
+        val details = _state.value.activeVideoDetails ?: return
+        val ctrl = mediaController ?: return
+        val chosen = pickBestStream(details.streams, height, audioOnly = false) ?: return
+        val pos = ctrl.currentPosition.coerceAtLeast(0L)
+        val wasPlaying = ctrl.isPlaying
+        val current = _state.value.currentMedia ?: return
+
+        val meta = MediaMetadata.Builder()
+            .setTitle(current.title)
+            .setArtist(current.subtitle)
+            .setArtworkUri(current.artworkUrl?.let { Uri.parse(it) })
+            .build()
+        val mediaItem = MediaItem.Builder()
+            .setMediaId(current.id)
+            .setUri(chosen.url)
+            .setMediaMetadata(meta)
+            .build()
+        ctrl.setMediaItem(mediaItem, pos)
+        ctrl.prepare()
+        if (wasPlaying) ctrl.play()
+        _state.update {
+            it.copy(
+                selectedQualityHeight = chosen.height.takeIf { h -> h > 0 },
+                audioSpecLine = "${details.clientUsed?.clientName ?: "Stream"} · ${chosen.displayLabel}",
             )
         }
     }
 
+    /**
+     * Plays a queue of YouTube Music tracks inside the single persistent Media3 player.
+     */
+    fun playOnlineMusicQueue(tracks: List<YtMusicItem>, startIndex: Int = 0) {
+        if (tracks.isEmpty()) return
+        val unified = tracks.map { PlaybackMediaItem.fromYtMusic(it) }
+        val safeIdx = startIndex.coerceIn(0, unified.lastIndex)
+        _state.update {
+            it.copy(
+                mediaQueue = unified,
+                currentIndex = safeIdx,
+            )
+        }
+        playMediaAtIndex(safeIdx)
+    }
+
+    fun playMediaAtIndex(index: Int) {
+        connect()
+        val s = _state.value
+        val target = s.mediaQueue.getOrNull(index) ?: return
+        if (target.sourceType == MediaSourceType.LOCAL) {
+            val entity = target.localEntity ?: return
+            val ctrl = mediaController ?: return
+            val mi = toLocalMediaItem(entity) ?: return
+            ctrl.setMediaItem(mi)
+            ctrl.prepare()
+            ctrl.play()
+            _state.update {
+                it.copy(
+                    currentMedia = target,
+                    currentIndex = index,
+                    isResolvingStream = false,
+                    errorMessage = null,
+                    positionMs = 0L,
+                    durationMs = target.durationSeconds * 1000L,
+                )
+            }
+            onTrackActivated(target)
+            return
+        }
+
+        val videoId = target.videoId ?: return
+        _state.update {
+            it.copy(
+                currentMedia = target,
+                currentIndex = index,
+                positionMs = 0L,
+                durationMs = target.durationSeconds * 1000L,
+                isResolvingStream = true,
+                errorMessage = null,
+            )
+        }
+        extractArtworkColor(target.artworkUrl)
+
+        streamResolveJob?.cancel()
+        streamResolveJob = scope.launch {
+            val result = YouTubeInnerTubeService.resolveStreams(videoId)
+            result.onSuccess { details ->
+                val audioStream = if (target.isVideo) {
+                    pickBestStream(details.streams, preferredHeight = 720, audioOnly = false)
+                } else {
+                    pickBestStream(details.streams, preferredHeight = 0, audioOnly = true)
+                }
+                if (audioStream == null) {
+                    _state.update {
+                        it.copy(
+                            isResolvingStream = false,
+                            errorMessage = "Audio stream unavailable for this track.",
+                        )
+                    }
+                    return@onSuccess
+                }
+                val ctrl = mediaController ?: run {
+                    delay(250L)
+                    mediaController
+                } ?: return@onSuccess
+
+                val meta = MediaMetadata.Builder()
+                    .setTitle(target.title)
+                    .setArtist(target.subtitle)
+                    .setArtworkUri(target.artworkUrl?.let { Uri.parse(it) })
+                    .build()
+                val mi = MediaItem.Builder()
+                    .setMediaId(target.id)
+                    .setUri(audioStream.url)
+                    .setMediaMetadata(meta)
+                    .build()
+                ctrl.setMediaItem(mi)
+                ctrl.prepare()
+                ctrl.play()
+
+                _state.update {
+                    it.copy(
+                        isResolvingStream = false,
+                        durationMs = (details.video.durationSeconds.takeIf { d -> d > 0 } ?: target.durationSeconds) * 1000L,
+                        audioSpecLine = "${audioStream.displayLabel} · YouTube Music",
+                    )
+                }
+                onTrackActivated(target)
+            }.onFailure { err ->
+                _state.update {
+                    it.copy(
+                        isResolvingStream = false,
+                        errorMessage = err.localizedMessage ?: "Could not stream this track.",
+                    )
+                }
+            }
+        }
+    }
+
+    private fun pickBestStream(
+        streams: List<YtStreamFormat>,
+        preferredHeight: Int,
+        audioOnly: Boolean,
+    ): YtStreamFormat? {
+        if (audioOnly) {
+            return streams.filter { it.isAudioOnly }
+                .sortedWith(
+                    compareByDescending<YtStreamFormat> { it.mimeType.contains("mp4", true) }
+                        .thenByDescending { it.bitrate }
+                )
+                .firstOrNull()
+                ?: streams.filter { it.isProgressive }.minByOrNull { it.height }
+        }
+        val progressive = streams.filter { it.isProgressive }
+        if (progressive.isNotEmpty()) {
+            return progressive.firstOrNull { it.height == preferredHeight }
+                ?: progressive.filter { it.height <= preferredHeight }.maxByOrNull { it.height }
+                ?: progressive.maxByOrNull { it.height }
+        }
+        return streams.filter { it.hasVideo && it.hasAudio }.maxByOrNull { it.height }
+    }
+
+    fun playNext(entity: DownloadEntity) {
+        val unified = PlaybackMediaItem.fromDownload(entity)
+        val ctrl = mediaController
+        val s = _state.value
+        if (ctrl == null || s.mediaQueue.isEmpty()) {
+            playQueue(listOf(entity), 0)
+            return
+        }
+        val insertIdx = (s.currentIndex + 1).coerceIn(0, s.mediaQueue.size)
+        val nextQueue = s.mediaQueue.toMutableList().apply { add(insertIdx, unified) }
+        if (s.currentMedia?.isOnline == false) {
+            toLocalMediaItem(entity)?.let { ctrl.addMediaItem(insertIdx.coerceAtMost(ctrl.mediaItemCount), it) }
+        }
+        _state.update { it.copy(mediaQueue = nextQueue) }
+        persistQueueSnapshot()
+    }
+
+    fun addToQueue(entity: DownloadEntity) {
+        val unified = PlaybackMediaItem.fromDownload(entity)
+        val ctrl = mediaController
+        val s = _state.value
+        if (ctrl == null || s.mediaQueue.isEmpty()) {
+            playQueue(listOf(entity), 0)
+            return
+        }
+        if (s.currentMedia?.isOnline == false) {
+            toLocalMediaItem(entity)?.let { ctrl.addMediaItem(it) }
+        }
+        _state.update { it.copy(mediaQueue = it.mediaQueue + unified) }
+        persistQueueSnapshot()
+    }
+
+    fun addOnlineToQueue(item: YtMusicItem) {
+        val unified = PlaybackMediaItem.fromYtMusic(item)
+        if (_state.value.mediaQueue.isEmpty()) {
+            playOnlineMusicQueue(listOf(item), 0)
+        } else {
+            _state.update { it.copy(mediaQueue = it.mediaQueue + unified) }
+            persistQueueSnapshot()
+        }
+    }
+
+    fun removeFromQueue(index: Int) {
+        val s = _state.value
+        if (index !in s.mediaQueue.indices) return
+        val nextQueue = s.mediaQueue.toMutableList().apply { removeAt(index) }
+        val ctrl = mediaController
+        if (ctrl != null && s.currentMedia?.isOnline == false && index < ctrl.mediaItemCount) {
+            ctrl.removeMediaItem(index)
+        }
+        val nextIdx = if (nextQueue.isEmpty()) -1 else s.currentIndex.coerceAtMost(nextQueue.lastIndex)
+        _state.update {
+            it.copy(
+                mediaQueue = nextQueue,
+                currentIndex = nextIdx,
+                currentMedia = nextQueue.getOrNull(nextIdx),
+            )
+        }
+        persistQueueSnapshot()
+    }
+
     fun moveQueueItem(from: Int, to: Int) {
-        val ctrl = mediaController ?: return
-        if (from !in 0 until ctrl.mediaItemCount || to !in 0 until ctrl.mediaItemCount || from == to) return
-        ctrl.moveMediaItem(from, to)
-        val nextQueue = _state.value.queue.toMutableList().apply {
+        val s = _state.value
+        if (from !in s.mediaQueue.indices || to !in s.mediaQueue.indices || from == to) return
+        val nextQueue = s.mediaQueue.toMutableList().apply {
             val moved = removeAt(from)
             add(to, moved)
         }
-        _state.update { it.copy(queue = nextQueue, currentIndex = ctrl.currentMediaItemIndex) }
+        val ctrl = mediaController
+        if (ctrl != null && s.currentMedia?.isOnline == false && from < ctrl.mediaItemCount && to < ctrl.mediaItemCount) {
+            ctrl.moveMediaItem(from, to)
+        }
+        val newCurrentIdx = nextQueue.indexOfFirst { it.id == s.currentMedia?.id }.takeIf { it >= 0 } ?: s.currentIndex
+        _state.update { it.copy(mediaQueue = nextQueue, currentIndex = newCurrentIdx) }
+        persistQueueSnapshot()
     }
 
     fun clearQueue() {
         mediaController?.clearMediaItems()
         _state.update {
             it.copy(
-                queue = emptyList(),
-                currentItem = null,
+                mediaQueue = emptyList(),
+                currentMedia = null,
                 currentIndex = -1,
                 isPlaying = false,
                 positionMs = 0L,
                 durationMs = 0L,
+                activeVideoDetails = null,
+                sponsorSegments = emptyList(),
             )
         }
+        persistQueueSnapshot()
     }
 
     @OptIn(UnstableApi::class)
     fun attachExternalSubtitle(uri: Uri) {
-        val current = _state.value.currentItem ?: return
+        val current = _state.value.currentMedia?.localEntity ?: return
         val ctrl = mediaController ?: return
         val pos = ctrl.currentPosition
         val wasPlaying = ctrl.isPlaying
-        val updatedItem = toMediaItem(current, externalSubUri = uri) ?: return
+        val updatedItem = toLocalMediaItem(current, externalSubUri = uri) ?: return
         val idx = ctrl.currentMediaItemIndex
         ctrl.replaceMediaItem(idx, updatedItem)
         ctrl.seekTo(idx, pos)
@@ -369,6 +866,10 @@ class YoinkPlaybackController(
 
     fun togglePlayPause() {
         val ctrl = mediaController ?: return
+        if (ctrl.mediaItemCount == 0 && _state.value.currentMedia != null) {
+            playMediaAtIndex(_state.value.currentIndex.coerceAtLeast(0))
+            return
+        }
         if (ctrl.isPlaying) ctrl.pause() else ctrl.play()
     }
 
@@ -389,31 +890,74 @@ class YoinkPlaybackController(
     }
 
     fun next() {
-        mediaController?.seekToNextMediaItem()
+        val s = _state.value
+        if (s.mediaQueue.size > 1) {
+            val nextIdx = if (s.shuffleEnabled) {
+                (s.mediaQueue.indices - s.currentIndex).randomOrNull() ?: 0
+            } else {
+                (s.currentIndex + 1) % s.mediaQueue.size
+            }
+            if (s.currentMedia?.isOnline == true || s.mediaQueue[nextIdx].isOnline) {
+                playMediaAtIndex(nextIdx)
+            } else {
+                mediaController?.seekToNextMediaItem()
+            }
+        } else {
+            mediaController?.seekToNextMediaItem()
+        }
     }
 
     fun previous() {
-        mediaController?.seekToPreviousMediaItem()
+        val s = _state.value
+        if (s.positionMs > 4_000L) {
+            seekTo(0L)
+            return
+        }
+        if (s.mediaQueue.size > 1) {
+            val prevIdx = if (s.currentIndex > 0) s.currentIndex - 1 else s.mediaQueue.lastIndex
+            if (s.currentMedia?.isOnline == true || s.mediaQueue[prevIdx].isOnline) {
+                playMediaAtIndex(prevIdx)
+            } else {
+                mediaController?.seekToPreviousMediaItem()
+            }
+        } else {
+            mediaController?.seekToPreviousMediaItem()
+        }
     }
 
     fun toggleShuffle() {
-        val ctrl = mediaController ?: return
-        ctrl.shuffleModeEnabled = !ctrl.shuffleModeEnabled
+        val next = !_state.value.shuffleEnabled
+        mediaController?.shuffleModeEnabled = next
+        _state.update { it.copy(shuffleEnabled = next) }
     }
 
     fun cycleRepeatMode() {
-        val ctrl = mediaController ?: return
-        ctrl.repeatMode = when (ctrl.repeatMode) {
+        val next = when (_state.value.repeatMode) {
             Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
             Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
             else -> Player.REPEAT_MODE_OFF
         }
+        mediaController?.repeatMode = next
+        _state.update { it.copy(repeatMode = next) }
     }
 
     fun setPlaybackSpeed(speed: Float) {
         val clamped = speed.coerceIn(0.5f, 2.0f)
         mediaController?.setPlaybackSpeed(clamped)
         _state.update { it.copy(playbackSpeed = clamped) }
+    }
+
+    fun updateSponsorBlockEnabled(enabled: Boolean) {
+        _state.update { it.copy(sponsorBlockEnabled = enabled) }
+    }
+
+    fun updateAutoplayEnabled(enabled: Boolean) {
+        _state.update { it.copy(autoplayEnabled = enabled) }
+    }
+
+    fun applyAudioEnhancements(state: AudioEnhancementState) {
+        YoinkPlaybackService.audioEnhancements.apply(state)
+        _state.update { it.copy(enhancements = state) }
     }
 
     private fun extractArtworkColor(url: String?) {
@@ -426,7 +970,7 @@ class YoinkPlaybackController(
         if (url.isNullOrBlank()) {
             _state.update {
                 it.copy(
-                    artworkAccentColor = Color(0xFF9E8CFF),
+                    artworkAccentColor = Color(0xFFA78BFA),
                     meshColors = fallbackMesh,
                 )
             }
@@ -441,7 +985,7 @@ class YoinkPlaybackController(
                     .build()
                 val result = imageLoader.execute(request) as? SuccessResult ?: return@runCatching
                 val bmp: Bitmap = (result.drawable as? BitmapDrawable)?.bitmap ?: return@runCatching
-                val palette = Palette.from(bmp).maximumColorCount(16).generate()
+                val palette = Palette.from(bmp).maximumColorCount(24).generate()
                 val rawSwatches = listOfNotNull(
                     palette.vibrantSwatch,
                     palette.mutedSwatch,
@@ -545,7 +1089,10 @@ class YoinkPlaybackController(
 
     fun release() {
         persistCurrentPosition()
+        persistQueueSnapshot()
         positionPollJob?.cancel()
+        streamResolveJob?.cancel()
+        autoplayJob?.cancel()
         mediaController?.removeListener(playerListener)
         mediaController?.release()
         mediaController = null

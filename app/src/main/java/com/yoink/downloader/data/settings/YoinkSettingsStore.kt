@@ -61,6 +61,17 @@ data class YoinkSettings(
     val lyricsFontSizeSp: Float = 24f,
     val lyricsAutoScroll: Boolean = true,
     val lyricsOffsetMs: Long = 0L,
+    val lyricsTranslationEnabled: Boolean = false,
+    // Flow / YouTube & Playback Enhancements
+    val sponsorBlockEnabled: Boolean = true,
+    val autoplayEnabled: Boolean = true,
+    val preferredStreamQuality: Int = 720,
+    val equalizerEnabled: Boolean = false,
+    val equalizerPreset: String = "Flat",
+    val equalizerBands: String = "0,0,0,0,0",
+    val bassBoostStrength: Int = 0,
+    val virtualizerStrength: Int = 0,
+    val loudnessGainMb: Int = 0,
 )
 
 class YoinkSettingsStore(private val context: Context) {
@@ -99,6 +110,17 @@ class YoinkSettingsStore(private val context: Context) {
         val LYRICS_FONT_SIZE = floatPreferencesKey("lyrics_font_size")
         val LYRICS_AUTO_SCROLL = booleanPreferencesKey("lyrics_auto_scroll")
         val LYRICS_OFFSET_MS = longPreferencesKey("lyrics_offset_ms")
+        val LYRICS_TRANSLATION = booleanPreferencesKey("lyrics_translation")
+
+        val SPONSORBLOCK_ENABLED = booleanPreferencesKey("sponsorblock_enabled")
+        val AUTOPLAY_ENABLED = booleanPreferencesKey("autoplay_enabled")
+        val STREAM_QUALITY = intPreferencesKey("stream_quality")
+        val EQ_ENABLED = booleanPreferencesKey("eq_enabled")
+        val EQ_PRESET = stringPreferencesKey("eq_preset")
+        val EQ_BANDS = stringPreferencesKey("eq_bands")
+        val BASS_BOOST = intPreferencesKey("bass_boost")
+        val VIRTUALIZER = intPreferencesKey("virtualizer")
+        val LOUDNESS_GAIN = intPreferencesKey("loudness_gain")
     }
 
     val settingsFlow: Flow<YoinkSettings> = context.yoinkDataStore.data.map { p ->
@@ -134,6 +156,16 @@ class YoinkSettingsStore(private val context: Context) {
             lyricsFontSizeSp = (p[Keys.LYRICS_FONT_SIZE] ?: 24f).coerceIn(16f, 34f),
             lyricsAutoScroll = p[Keys.LYRICS_AUTO_SCROLL] ?: true,
             lyricsOffsetMs = p[Keys.LYRICS_OFFSET_MS] ?: 0L,
+            lyricsTranslationEnabled = p[Keys.LYRICS_TRANSLATION] ?: false,
+            sponsorBlockEnabled = p[Keys.SPONSORBLOCK_ENABLED] ?: true,
+            autoplayEnabled = p[Keys.AUTOPLAY_ENABLED] ?: true,
+            preferredStreamQuality = p[Keys.STREAM_QUALITY] ?: 720,
+            equalizerEnabled = p[Keys.EQ_ENABLED] ?: false,
+            equalizerPreset = p[Keys.EQ_PRESET] ?: "Flat",
+            equalizerBands = p[Keys.EQ_BANDS] ?: "0,0,0,0,0",
+            bassBoostStrength = (p[Keys.BASS_BOOST] ?: 0).coerceIn(0, 1000),
+            virtualizerStrength = (p[Keys.VIRTUALIZER] ?: 0).coerceIn(0, 1000),
+            loudnessGainMb = (p[Keys.LOUDNESS_GAIN] ?: 0).coerceIn(0, 1200),
         )
     }
 
@@ -160,6 +192,25 @@ class YoinkSettingsStore(private val context: Context) {
     suspend fun setLyricsFontSize(sp: Float) = update { it[Keys.LYRICS_FONT_SIZE] = sp.coerceIn(16f, 34f) }
     suspend fun setLyricsAutoScroll(enabled: Boolean) = update { it[Keys.LYRICS_AUTO_SCROLL] = enabled }
     suspend fun setLyricsOffsetMs(offset: Long) = update { it[Keys.LYRICS_OFFSET_MS] = offset }
+    suspend fun setLyricsTranslationEnabled(enabled: Boolean) = update { it[Keys.LYRICS_TRANSLATION] = enabled }
+    suspend fun setSponsorBlockEnabled(enabled: Boolean) = update { it[Keys.SPONSORBLOCK_ENABLED] = enabled }
+    suspend fun setAutoplayEnabled(enabled: Boolean) = update { it[Keys.AUTOPLAY_ENABLED] = enabled }
+    suspend fun setPreferredStreamQuality(height: Int) = update { it[Keys.STREAM_QUALITY] = height }
+    suspend fun setEqualizerState(
+        enabled: Boolean,
+        preset: String,
+        bands: String,
+        bassBoost: Int,
+        virtualizer: Int,
+        loudnessGainMb: Int,
+    ) = update {
+        it[Keys.EQ_ENABLED] = enabled
+        it[Keys.EQ_PRESET] = preset
+        it[Keys.EQ_BANDS] = bands
+        it[Keys.BASS_BOOST] = bassBoost.coerceIn(0, 1000)
+        it[Keys.VIRTUALIZER] = virtualizer.coerceIn(0, 1000)
+        it[Keys.LOUDNESS_GAIN] = loudnessGainMb.coerceIn(0, 1200)
+    }
     suspend fun recordEngineVersion(version: String) = update {
         it[Keys.YTDLP_VERSION] = version
         it[Keys.LAST_UPDATE_CHECK] = System.currentTimeMillis()

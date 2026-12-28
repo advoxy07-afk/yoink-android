@@ -5,6 +5,7 @@ import android.content.Intent
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
@@ -13,8 +14,9 @@ import com.yoink.downloader.MainActivity
 
 /**
  * Single persistent Media3 ExoPlayer + MediaSession foreground service.
- * Keeps music playing continuously across navigation, minimize, and screen-off,
- * with lock-screen, notification, Bluetooth, and headphone disconnect handling.
+ * Keeps music and background audio playing continuously across navigation, minimize,
+ * and screen-off, with lock-screen, notification, Bluetooth, headphone disconnect handling,
+ * and attached Android AudioEffects (EQ, Bass Boost, Virtualizer, Loudness).
  */
 class YoinkPlaybackService : MediaSessionService() {
 
@@ -30,10 +32,19 @@ class YoinkPlaybackService : MediaSessionService() {
             .build()
 
         val exoPlayer = ExoPlayer.Builder(this)
-            .setAudioAttributes(audioAttributes, true) // auto audio focus & interruption handling
-            .setHandleAudioBecomingNoisy(true) // pause when headphones disconnect
+            .setAudioAttributes(audioAttributes, true)
+            .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .build()
+
+        exoPlayer.addListener(object : Player.Listener {
+            override fun onAudioSessionIdChanged(audioSessionId: Int) {
+                audioEnhancements.attach(audioSessionId)
+            }
+        })
+        if (exoPlayer.audioSessionId != C.AUDIO_SESSION_ID_UNSET) {
+            audioEnhancements.attach(exoPlayer.audioSessionId)
+        }
 
         val sessionActivityPendingIntent = PendingIntent.getActivity(
             this,
@@ -61,6 +72,7 @@ class YoinkPlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        audioEnhancements.release()
         mediaSession?.run {
             player.release()
             release()
@@ -68,5 +80,9 @@ class YoinkPlaybackService : MediaSessionService() {
         mediaSession = null
         player = null
         super.onDestroy()
+    }
+
+    companion object {
+        val audioEnhancements = AudioEnhancementManager()
     }
 }

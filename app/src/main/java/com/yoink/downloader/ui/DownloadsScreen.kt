@@ -88,6 +88,74 @@ fun DownloadsSheet(
             onDelete = onDelete,
             onClearCompleted = onClearCompleted,
             onClearFailed = onClearFailed,
+            bottomContentPadding = PaddingValues(bottom = 16.dp),
+        )
+    }
+}
+
+@Composable
+fun DownloadsScreen(
+    downloads: List<DownloadEntity>,
+    customOutputDir: String = "",
+    onPlayItem: (DownloadEntity) -> Unit,
+    onCancel: (String) -> Unit,
+    onRetry: (String) -> Unit,
+    onDelete: (String) -> Unit,
+    onClearCompleted: () -> Unit,
+    onClearFailed: () -> Unit,
+    onOpenBatch: () -> Unit = {},
+    bottomContentPadding: PaddingValues = PaddingValues(0.dp),
+) {
+    val totalUsedBytes = remember(downloads) {
+        downloads.filter { it.parsedStatus == DownloadStatus.COMPLETED }
+            .sumOf { it.fileSizeBytes ?: 0L }
+    }
+    val availableBytes = remember(customOutputDir, downloads.size) {
+        StorageHelper.getAvailableBytes(customOutputDir)
+    }
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        // Storage overview strip
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column {
+                    Text(
+                        text = "Yoink Storage · ${Formatters.formatBytes(totalUsedBytes)} used",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                    Text(
+                        text = "${Formatters.formatBytes(availableBytes)} free on device · Downloads/YOINK",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                TextButton(onClick = onOpenBatch) {
+                    Text("Batch")
+                }
+            }
+        }
+        DownloadsContent(
+            downloads = downloads,
+            onPlayItem = onPlayItem,
+            onCancel = onCancel,
+            onRetry = onRetry,
+            onDelete = onDelete,
+            onClearCompleted = onClearCompleted,
+            onClearFailed = onClearFailed,
+            bottomContentPadding = bottomContentPadding,
         )
     }
 }
@@ -101,6 +169,7 @@ private fun DownloadsContent(
     onDelete: (String) -> Unit,
     onClearCompleted: () -> Unit,
     onClearFailed: () -> Unit,
+    bottomContentPadding: PaddingValues = PaddingValues(0.dp),
 ) {
     val context = LocalContext.current
     var selectedTab by remember { mutableIntStateOf(0) }
@@ -180,7 +249,12 @@ private fun DownloadsContent(
             YoinkStateMessage(icon = icon, title = title, subtitle = subtitle)
         } else {
             LazyColumn(
-                contentPadding = PaddingValues(16.dp),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 12.dp,
+                    bottom = 24.dp + bottomContentPadding.calculateBottomPadding(),
+                ),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 items(currentList, key = { it.id }) { item ->

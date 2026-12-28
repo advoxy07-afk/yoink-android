@@ -4,12 +4,14 @@ YOINK (`com.yoink.downloader`) is licensed under the GNU General Public License 
 
 ## Reference & Engine Acknowledgements
 
+- **Flow Tube** — https://github.com/Flow-Tube/Flow (GPL-3.0, © 2025–2026 A-EDev)
+  Architectural & implementation inspiration for InnerTube video browsing, multi-client direct stream extraction ladder (`VISIONOS` / `ANDROID_VR` / `TVHTML5`), SponsorBlock hash-prefix skipping, chapter markers, video watch UX, and gesture controls.
+- **ReChord** — https://github.com/dabestakoh/ReChord (GPL-3.0)
+  Architectural & visual inspiration for the Now Playing skins (**Default**, **Vinyl**, **Poster**, **Tape Deck**), smootherstep mesh gradient backdrop, dual-pass palette extraction, stationary groove sheen & drag-to-scrub tonearm, curved poster seek arc, expressive poster typography, frame-driven `LyricClock`, YouTube Music `WEB_REMIX`/`ANDROID_MUSIC` integration, and audio enhancement architecture.
+- **BitChord** — https://github.com/kushagrasinghx/BitChord (GPL-3.0) & **Mochy Music** — https://github.com/realidkroo/Mochy-Music (GPL-3.0)
+  Upstream open-source foundations credited by ReChord for YouTube Music integration, Vinyl, and Poster player concepts.
 - **Seal** — https://github.com/junkfood02/Seal (GPL-3.0)
   Architectural benchmark for on-device `youtubedl-android` integration, foreground service lifecycle, and Android packaging (`useLegacyPackaging = true` / `extractNativeLibs="true"`).
-- **ReChord** — https://github.com/dabestakoh/ReChord (GPL-3.0)
-  Architectural & visual inspiration for the 4-skin Now Playing experience (**Default**, **Vinyl**, **Poster**, **Tape Deck**), smootherstep 4-blob mesh gradient backdrop, curved poster seek arc, live single-line lyric preview, and hardware volume/output dock.
-- **BitChord** — https://github.com/kushagrasinghx/BitChord (GPL-3.0) & **Mochy Music** — https://github.com/realidkroo/Mochy-Music (GPL-3.0)
-  Upstream open-source foundations credited by ReChord for Vinyl and Poster player concepts.
 - **Syne** & **Space Grotesk** — Google Fonts (SIL Open Font License 1.1)
   Bundled open-source display & UI typefaces.
 - **youtubedl-android** — `io.github.junkfood02.youtubedl-android:0.18.1` (GPL-3.0)
@@ -19,6 +21,8 @@ YOINK (`com.yoink.downloader`) is licensed under the GNU General Public License 
 - **aria2** — https://aria2.github.io/ (GPL-2.0)
 - **LRCLIB** — https://lrclib.net/
   Optional public synchronized lyrics API queried only when enabled by the user.
+- **SponsorBlock** — https://sponsor.ajay.app/ (CC BY-NC-SA 4.0)
+  Optional crowd-sourced sponsor segment skipping via k-anonymous SHA-256 hash-prefix API.
 
 ## Android & Kotlin Libraries
 

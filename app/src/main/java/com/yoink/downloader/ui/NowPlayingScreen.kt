@@ -174,14 +174,22 @@ fun NowPlayingScreen(
         }
     }
 
-    // Load lyrics from cache / sidecar / optional authorized LRCLIB API
+    // Load lyrics from cache / sidecar / YouTube Music timed lyrics / LRCLIB
     LaunchedEffect(item.id, settings.lyricsEnabled, settings.autoLyricsSearch) {
         if (!settings.lyricsEnabled) {
             resolvedLyrics = null
             return@LaunchedEffect
         }
         lyricsLoading = true
-        val res = lyricsRepository.loadLyrics(item, autoSearchOnline = settings.autoLyricsSearch)
+        val res = lyricsRepository.loadLyricsForTrack(
+            mediaId = item.id,
+            title = item.title,
+            artist = item.creator,
+            durationSeconds = item.durationSeconds,
+            localFilePath = item.filePath,
+            videoId = playbackState.currentMedia?.videoId,
+            autoSearchOnline = settings.autoLyricsSearch,
+        )
         resolvedLyrics = res
         localOffsetMs = res?.userOffsetMs ?: 0L
         lyricsLoading = false
@@ -286,7 +294,16 @@ fun NowPlayingScreen(
                         onSearchOnline = {
                             scope.launch {
                                 lyricsLoading = true
-                                val res = lyricsRepository.loadLyrics(item, autoSearchOnline = true, forceOnlineRefresh = true)
+                                val res = lyricsRepository.loadLyricsForTrack(
+                                    mediaId = item.id,
+                                    title = item.title,
+                                    artist = item.creator,
+                                    durationSeconds = item.durationSeconds,
+                                    localFilePath = item.filePath,
+                                    videoId = playbackState.currentMedia?.videoId,
+                                    autoSearchOnline = true,
+                                    forceOnlineRefresh = true,
+                                )
                                 resolvedLyrics = res
                                 localOffsetMs = res?.userOffsetMs ?: 0L
                                 lyricsLoading = false

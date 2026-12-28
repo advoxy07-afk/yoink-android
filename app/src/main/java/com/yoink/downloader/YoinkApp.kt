@@ -47,6 +47,8 @@ class YoinkApp : Application() {
         playbackController = YoinkPlaybackController(
             context = this,
             downloadDao = database.downloadDao(),
+            queueDao = database.queueDao(),
+            savedMediaDao = database.savedMediaDao(),
         )
         lyricsRepository = LyricsRepository(database.lyricsDao())
 

@@ -362,6 +362,37 @@ fun SettingsScreen(
             }
         }
 
+        // Streaming & Flow Features
+        item {
+            YoinkSectionHeader("Streaming & YouTube")
+            Spacer(Modifier.height(8.dp))
+            SettingsCard {
+                SettingsToggle("SponsorBlock auto-skip", settings.sponsorBlockEnabled) {
+                    scope.launch { settingsStore.setSponsorBlockEnabled(it) }
+                }
+                SettingsToggle("Autoplay radio queue", settings.autoplayEnabled) {
+                    scope.launch { settingsStore.setAutoplayEnabled(it) }
+                }
+                SettingsToggle("Translate lyrics (when supported)", settings.lyricsTranslationEnabled) {
+                    scope.launch { settingsStore.setLyricsTranslationEnabled(it) }
+                }
+                Text("Preferred stream quality: ${settings.preferredStreamQuality}p", style = MaterialTheme.typography.bodyLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(360, 480, 720, 1080).forEach { q ->
+                        FilterChip(
+                            selected = settings.preferredStreamQuality == q,
+                            onClick = { scope.launch { settingsStore.setPreferredStreamQuality(q) } },
+                            label = { Text("${q}p") },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.primary,
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+
         // Storage & Engine Health Monitor
         item {
             YoinkSectionHeader("Storage & engine")

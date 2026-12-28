@@ -75,21 +75,22 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.1.1-build.${{ github.run_number }}
-          name: YOINK v2.1.1 (Build ${{ github.run_number }})
+          tag_name: v2.2.0-build.${{ github.run_number }}
+          name: YOINK v2.2.0 (Build ${{ github.run_number }})
           body: |
-            Automated build of **YOINK v2.1.1** (`com.yoink.downloader`) — *Critical Download Fix.*
+            Automated build of **YOINK v2.2.0** (`com.yoink.downloader`) — *Flow × ReChord Transformation.*
 
-            ### Fixed in v2.1.1
-            - **Fixed `[Errno 5] I/O error` & `Permission denied`** — All `yt-dlp` downloads and `FFmpeg` merges now run inside an isolated app-private task directory (`cacheDir/yoink-work/<id>`) with full POSIX permissions, then export cleanly into `Downloads/YOINK` via Android **MediaStore.Downloads** (`content://` URIs, zero Scoped Storage collisions on re-downloads).
-            - **Fixed `Preprocessing: Conversion failed!` & `ffprobe` errors** — Prefers native `bestaudio[ext=m4a]` for **M4A (Original)**, applies safe filenames (`--windows-filenames --trim-filenames 120`), and automatically retries without thumbnail conversion/transcoding if FFmpeg postprocessing trips—so a finished download is never thrown away.
-            - **Full `content://` playback & sharing** — Media3 ExoPlayer, `MediaExtractor`/`MediaMetadataRetriever` audio specs, Share, and Open now handle MediaStore URIs natively.
-            - **Copy error button** — One-tap copy of full diagnostic messages on failed downloads.
+            ### New in v2.2.0
+            - **5-Tab Navigation Shell** — Home, Explore, Music, Downloads (with live badge & storage bar), Library + Settings overlay & translucent glass nav bar.
+            - **Flow Tube YouTube Integration** — Native InnerTube Home/Trending feed, universal Search + live suggestions + persisted Room history, multi-client direct stream ladder (`VISIONOS` → `ANDROID_VR` → `TVHTML5_SIMPLY`), quality switching, chapters, expandable description, related videos, comments, and k-anonymous SponsorBlock auto-skip.
+            - **ReChord / BitChord YouTube Music Integration** — Dedicated Music home, Explore, Charts, Moods & Genres, filtered search, Album/Artist/Playlist detail sheets, and infinite autoplay radio queue.
+            - **Unified Media3 Playback & Audio DSP** — Plays local offline files AND online streams inside one persistent `YoinkPlaybackService` with persistent Room queue, `Equalizer` + 11 presets, Bass Boost, Spatial Virtualizer, and Loudness Enhancer.
+            - **Upgraded Synchronized Lyrics** — YouTube Music `ANDROID_MUSIC` timed lyrics, LRCLIB exact + fuzzy search, TTML parser, monotonic `LyricClock`, and optional translation.
+            - **Preserved yt-dlp Engine** — All `youtubedl-android:0.18.1` + FFmpeg + aria2c + Scoped Storage `MediaStore.Downloads` export functionality stays intact.
 
             ### APK Downloads
             - Recommended for most modern phones: **`app-arm64-v8a-release.apk`**
             - Works on all architectures: **`app-universal-release.apk`**
-            - *Note:* CI builds fall back to a temporary debug keystore unless signing secrets are configured, so uninstall any previous build before installing if signatures differ.
           files: |
             app/build/outputs/apk/release/*.apk
           make_latest: "true"

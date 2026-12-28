@@ -155,3 +155,57 @@ interface LyricsDao {
     @Query("DELETE FROM lyrics WHERE downloadId = :downloadId")
     suspend fun delete(downloadId: String)
 }
+
+@Dao
+interface SearchHistoryDao {
+    @Query("SELECT * FROM search_history ORDER BY timestamp DESC LIMIT 20")
+    fun observeRecent(): Flow<List<SearchHistoryEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(item: SearchHistoryEntity)
+
+    @Query("DELETE FROM search_history WHERE `query` = :query")
+    suspend fun delete(query: String)
+
+    @Query("DELETE FROM search_history")
+    suspend fun clearAll()
+}
+
+@Dao
+interface SavedMediaDao {
+    @Query("SELECT * FROM saved_media ORDER BY savedAt DESC")
+    fun observeAll(): Flow<List<SavedMediaEntity>>
+
+    @Query("SELECT * FROM saved_media WHERE lastPlayedAt IS NOT NULL ORDER BY lastPlayedAt DESC LIMIT 30")
+    fun observeRecentlyPlayed(): Flow<List<SavedMediaEntity>>
+
+    @Query("SELECT * FROM saved_media WHERE isFavorite = 1 ORDER BY savedAt DESC")
+    fun observeFavorites(): Flow<List<SavedMediaEntity>>
+
+    @Query("SELECT * FROM saved_media WHERE id = :id LIMIT 1")
+    suspend fun getById(id: String): SavedMediaEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(item: SavedMediaEntity)
+
+    @Query("UPDATE saved_media SET isFavorite = :favorite WHERE id = :id")
+    suspend fun setFavorite(id: String, favorite: Boolean)
+
+    @Query("UPDATE saved_media SET lastPositionMs = :posMs, lastPlayedAt = :playedAt WHERE id = :id")
+    suspend fun updatePlaybackPosition(id: String, posMs: Long, playedAt: Long = System.currentTimeMillis())
+
+    @Query("DELETE FROM saved_media WHERE id = :id")
+    suspend fun deleteById(id: String)
+}
+
+@Dao
+interface QueueDao {
+    @Query("SELECT * FROM playback_queue ORDER BY position ASC")
+    suspend fun getAll(): List<QueueItemEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun replaceAll(items: List<QueueItemEntity>)
+
+    @Query("DELETE FROM playback_queue")
+    suspend fun clear()
+}

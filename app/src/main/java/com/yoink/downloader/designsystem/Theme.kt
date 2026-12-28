@@ -31,28 +31,33 @@ val YoinkUiFont = FontFamily(
 )
 
 object YoinkColors {
-    // Apple-inspired dark-first palette
-    val BgDark = Color(0xFF08090D)
-    val BgSecondary = Color(0xFF111218)
-    val SurfaceElevated = Color(0xFF191A22)
-    val SurfacePressed = Color(0xFF22242E)
-    val Hairline = Color(0xFF232530)
+    // Apple Music x YouTube iOS dark-first OLED palette
+    val BgDark = Color(0xFF08090B)
+    val BgSecondary = Color(0xFF111318)
+    val SurfaceElevated = Color(0xFF191C22)
+    val SurfacePressed = Color(0xFF232730)
+    val Hairline = Color(0xFF242833)
+    val GlassBar = Color(0xE6111318)
 
     val AmoledBg = Color(0xFF000000)
-    val AmoledSecondary = Color(0xFF0B0C10)
-    val AmoledSurface = Color(0xFF13141A)
+    val AmoledSecondary = Color(0xFF090A0E)
+    val AmoledSurface = Color(0xFF12141A)
 
-    val TextPrimary = Color(0xFFF5F5F7)
-    val TextSecondary = Color(0xFF999AA6)
-    val TextMuted = Color(0xFF6B6C78)
+    val TextPrimary = Color(0xFFFFFFFF)
+    val TextSecondary = Color(0xFFA1A5AE)
+    val TextMuted = Color(0xFF6B707B)
 
-    // Controlled accents
+    // Controlled premium accents
     val Lavender = Color(0xFFA78BFA)
-    val LavenderSoft = Color(0xFF231F3A)
+    val LavenderSoft = Color(0xFF231E3A)
+    val Rose = Color(0xFFFF375F)
+    val RoseSoft = Color(0xFF331520)
     val Indigo = Color(0xFF818CF8)
-    val IndigoSoft = Color(0xFF1E223B)
+    val IndigoSoft = Color(0xFF1D223B)
     val SkyBlue = Color(0xFF60A5FA)
-    val SkyBlueSoft = Color(0xFF17253B)
+    val SkyBlueSoft = Color(0xFF16253B)
+    val Emerald = Color(0xFF34D399)
+    val EmeraldSoft = Color(0xFF122B24)
 
     // Light palette
     val LightBg = Color(0xFFF5F6FA)
@@ -62,8 +67,10 @@ object YoinkColors {
     val LightTextPrimary = Color(0xFF111217)
     val LightTextSecondary = Color(0xFF5D5F6B)
     val LightLavender = Color(0xFF6D52DC)
+    val LightRose = Color(0xFFFA243C)
     val LightIndigo = Color(0xFF4F5FD5)
     val LightSkyBlue = Color(0xFF2563EB)
+    val LightEmerald = Color(0xFF059669)
 
     val Success = Color(0xFF34D399)
     val Warning = Color(0xFFFBBF24)
@@ -74,8 +81,10 @@ enum class ThemeMode { DARK, AMOLED, LIGHT, SYSTEM }
 
 enum class AccentPreset(val label: String, val darkColor: Color, val darkContainer: Color, val lightColor: Color) {
     LAVENDER("Lavender", YoinkColors.Lavender, YoinkColors.LavenderSoft, YoinkColors.LightLavender),
+    ROSE("Rose", YoinkColors.Rose, YoinkColors.RoseSoft, YoinkColors.LightRose),
     INDIGO("Indigo", YoinkColors.Indigo, YoinkColors.IndigoSoft, YoinkColors.LightIndigo),
     BLUE("Blue", YoinkColors.SkyBlue, YoinkColors.SkyBlueSoft, YoinkColors.LightSkyBlue),
+    EMERALD("Emerald", YoinkColors.Emerald, YoinkColors.EmeraldSoft, YoinkColors.LightEmerald),
 }
 
 private val YoinkTypography = Typography(
