@@ -246,6 +246,9 @@ fun ReChordNowPlaying(
                                 isPlaying = uiState.isPlaybackActive,
                                 progress = displayProgress,
                                 onSeekFraction = seekToFraction,
+                                rpm = config.vinylRpm,
+                                sheenEnabled = config.vinylSheenEnabled,
+                                tonearmAutoLift = config.vinylTonearmAutoLift,
                             )
 
                         ReChordSkin.POSTER ->
@@ -256,6 +259,7 @@ fun ReChordNowPlaying(
                                     accentColor = accent,
                                     onSeekFraction = seekToFraction,
                                     modifier = Modifier.fillMaxSize(),
+                                    arcHeight = config.posterArcHeight,
                                 )
                                 Box(
                                     modifier =
@@ -271,6 +275,7 @@ fun ReChordNowPlaying(
                                     ReChordPosterLyricBanner(
                                         lyricLine = activeLyricText.ifBlank { track.title },
                                         accentColor = accent,
+                                        lyricScale = config.posterLyricScale,
                                     )
                                 }
                             }
@@ -281,6 +286,8 @@ fun ReChordNowPlaying(
                                 accentColor = accent,
                                 isPlaying = uiState.isPlaybackActive,
                                 progress = displayProgress,
+                                shell = config.tapeShell,
+                                spoolStyle = config.tapeSpoolStyle,
                             )
 
                         ReChordSkin.SPEAKER ->
@@ -288,6 +295,8 @@ fun ReChordNowPlaying(
                                 artworkUrl = thumbnailUrl,
                                 accentColor = accent,
                                 isPlaying = uiState.isPlaybackActive,
+                                cone = config.speakerCone,
+                                excursion = config.speakerExcursion,
                             )
 
                         ReChordSkin.DEFAULT, ReChordSkin.FLOW_CLASSIC -> {

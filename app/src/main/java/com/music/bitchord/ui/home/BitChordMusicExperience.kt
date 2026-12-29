@@ -1415,6 +1415,25 @@ private fun BitChordLibraryTab(
                 ) {
                     onAllPlaylistsClick()
                 }
+                var showSourcesDialog by remember { mutableStateOf(false) }
+                BitChordLibraryRow(
+                    Icons.Rounded.Settings,
+                    "Music Sources & Plugins",
+                    "HTTP addons · JioSaavn · Priority",
+                    BitChordTokens.YoinkLavender,
+                ) {
+                    showSourcesDialog = true
+                }
+                if (showSourcesDialog) {
+                    androidx.compose.ui.window.Dialog(
+                        onDismissRequest = { showSourcesDialog = false },
+                        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+                    ) {
+                        io.github.aedev.flow.ui.screens.settings.sources.SourcesScreen(
+                            onBack = { showSourcesDialog = false },
+                        )
+                    }
+                }
             }
         }
         if (ownPlaylists.isNotEmpty()) {

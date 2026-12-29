@@ -88,6 +88,13 @@ internal fun IntegrationsScreen(
             onEditUserId = { dialog = IntegrationsDialog.USER_ID },
             onPickColour = { colourCategory = it },
         )
+        group(key = "integrations.sources.group", header = R.string.settings_sources_title) {
+            nav(
+                DestinationIndex.entry(SettingsDestination.SOURCES),
+                icon = Icons.Outlined.GraphicEq,
+                onClick = { onNavigate(SettingsTarget(SettingsDestination.SOURCES)) },
+            )
+        }
         group(key = "integrations.scrobbling.group", header = R.string.scrobbling_title) {
             nav(
                 DestinationIndex.entry(SettingsDestination.SCROBBLING),

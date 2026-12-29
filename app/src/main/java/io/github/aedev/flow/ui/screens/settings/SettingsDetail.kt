@@ -34,6 +34,7 @@ import io.github.aedev.flow.ui.screens.settings.quality.QualitySettingsScreen
 import io.github.aedev.flow.ui.screens.settings.region.LanguageRegionScreen
 import io.github.aedev.flow.ui.screens.settings.scrobbling.ScrobblingScreen
 import io.github.aedev.flow.ui.screens.settings.security.SecurityScreen
+import io.github.aedev.flow.ui.screens.settings.sources.SourcesScreen
 import io.github.aedev.flow.ui.screens.settings.taste.DiscoverChannelsScreen
 import io.github.aedev.flow.ui.screens.settings.taste.FavouriteArtistsScreen
 import io.github.aedev.flow.ui.screens.settings.taste.HiddenContentScreen
@@ -157,6 +158,10 @@ internal fun SettingsDetail(
 
         SettingsDestination.INTEGRATIONS -> {
             IntegrationsScreen(onBack = onBack, highlight = target.highlight, onNavigate = onNavigate)
+        }
+
+        SettingsDestination.SOURCES -> {
+            SourcesScreen(onBack = onBack)
         }
 
         SettingsDestination.SCROBBLING -> {

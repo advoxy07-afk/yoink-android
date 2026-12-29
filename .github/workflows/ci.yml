@@ -11,14 +11,17 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# Least privilege by default: PRs and test/build jobs get read-only access.
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  build:
+  test:
     name: Build, Test & Release Yoink Hybrid
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 30
+    permissions:
+      contents: read
 
     steps:
       - name: Checkout repository
@@ -43,31 +46,107 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Run BitChord & ReChord unit tests
+      - name: Run unit tests (BitChord, ReChord, Sources, Lossless & Security)
         run: >
           ./gradlew :app:testGithubDebugUnitTest
           --tests "io.github.aedev.flow.ui.components.musicplayer.rechord.*"
           --tests "com.music.bitchord.ui.*"
+          --tests "io.github.aedev.flow.data.sources.*"
+          --tests "io.github.aedev.flow.player.audio.fidelity.*"
+          --tests "io.github.aedev.flow.network.CleartextGuardTest"
           --stacktrace
           -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
           -Pkotlin.daemon.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1g"
 
-      - name: Build Yoink Hybrid APKs (Debug + Release)
+  build:
+    name: Build Debug & Release APKs (github + foss)
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: "21"
+          distribution: "temurin"
+
+      - name: Use CI Gradle properties
+        run: |
+          mkdir -p ~/.gradle
+          if [ -f .github/ci-gradle.properties ]; then
+            cp .github/ci-gradle.properties ~/.gradle/gradle.properties
+          fi
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Decode release keystore (if configured)
+        id: signing
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "${RELEASE_KEYSTORE_BASE64}" ]; then
+            echo "${RELEASE_KEYSTORE_BASE64}" | base64 --decode > release.keystore
+            echo "has_keystore=true" >> "$GITHUB_OUTPUT"
+            echo "Release keystore provisioned from GitHub Actions secrets."
+          else
+            echo "has_keystore=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::RELEASE_KEYSTORE_BASE64 secret not set. Release build requires explicit opt-in."
+          fi
+
+      - name: Build Debug APKs (github + foss)
         run: >
-          ./gradlew :app:assembleGithubDebug :app:assembleGithubRelease
+          ./gradlew :app:assembleGithubDebug :app:assembleFossDebug
           --stacktrace
           -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
           -Pkotlin.daemon.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1g"
 
-      - name: Upload Debug APK artifact
+      - name: Build Signed Release APKs (github)
+        if: steps.signing.outputs.has_keystore == 'true'
+        env:
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: >
+          ./gradlew :app:assembleGithubRelease
+          --stacktrace
+          -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
+          -Pkotlin.daemon.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1g"
+
+      - name: Verify Release APK signing certificate (when signed)
+        if: steps.signing.outputs.has_keystore == 'true'
+        run: |
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
+          for apk in app/build/outputs/apk/github/release/*.apk; do
+            echo "Verifying $apk"
+            "$APKSIGNER" verify --print-certs "$apk"
+          done
+
+      - name: Cleanup keystore file
+        if: always()
+        run: rm -f release.keystore
+
+      - name: Upload Debug APK artifacts
         uses: actions/upload-artifact@v4
         with:
           name: yoink-hybrid-debug-apks
-          path: app/build/outputs/apk/github/debug/*.apk
+          path: |
+            app/build/outputs/apk/github/debug/*.apk
+            app/build/outputs/apk/foss/debug/*.apk
           if-no-files-found: error
           retention-days: 30
 
       - name: Upload Release APK artifacts
+        if: steps.signing.outputs.has_keystore == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: yoink-hybrid-release-apks
@@ -75,29 +154,27 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Publish GitHub Release on main push
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+  release:
+    name: Publish Signed GitHub Release
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    environment: release
+
+    steps:
+      - name: Download signed release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: yoink-hybrid-release-apks
+          path: release-apks
+
+      - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v3.2.1-yoink-build.${{ github.run_number }}
-          name: YOINK v3.2.1 Hybrid — UPI Support & Protected Main (Build ${{ github.run_number }})
-          body: |
-            Automated build of **YOINK v3.2.1** (`com.yoink.downloader`) — **Flow Nightly (`f6308f4c`) × BitChord (`TeamBitChord/BitChord`) / ReChord (`v1.33.0`)**.
-
-            ### Credits & Attribution (GPL-3.0)
-            - **[Flow Tube / Flow Nightly](https://github.com/Flow-Tube/Flow)** — YouTube video foundation, InnerTube/SABR/UMP stack, downloader, Room database, and lyrics providers.
-            - **[BitChord](https://github.com/TeamBitChord/BitChord)** — Music Home, Top Picks shelf, `FadeCurve`, `BitChordIcons`, `ArtworkMeshBackdrop`, transport vectors, Now Playing layout, synchronized lyrics design, floating glass mini-player, and floating pill navigation bar.
-            - **[ReChord](https://github.com/dabestakoh/ReChord)** — Alternate player skins (Vinyl, Poster, Tape Deck, Speaker).
-
-            ### What's New in v3.2.1
-            - **UPI Support Only**: Removed legacy Open Collective, Patreon, and cryptocurrency wallet addresses (BTC, ETH, SOL, USDT, XMR).
-            - **Added Direct UPI (`oxienic@oksbi`)**: One-tap `upi://pay` button (falls back to copying the UPI ID) and tap-to-copy UPI ID card in Support & Donations.
-            - **Updated Support Prompt**: Shows only `UPI · oxienic@oksbi`.
-            - **Protected `main` Branch**: Enabled branch protection rules on `main` (blocking force-pushes & deletions and requiring status checks).
-
-            ### APK Downloads
-            - Recommended for most phones: **`app-github-arm64-v8a-release.apk`**
-            - Works on all devices: **`app-github-universal-release.apk`**
-          files: |
-            app/build/outputs/apk/github/release/*.apk
+          name: YOINK v3.2.1 Hybrid (Build ${{ github.run_number }})
+          generate_release_notes: true
+          files: release-apks/*.apk
           make_latest: "true"
