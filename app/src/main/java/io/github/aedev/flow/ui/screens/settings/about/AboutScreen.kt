@@ -54,18 +54,20 @@ private enum class AboutDialog { CHANGELOG, DEVICE, NOTICES }
 
 private const val WEBSITE_URL = "https://github.com/advoxy07-afk/yoink-android"
 private const val GITHUB_URL = "https://github.com/advoxy07-afk/yoink-android"
-private const val REDDIT_URL = "https://github.com/advoxy07-afk/yoink-android/blob/main/THIRD_PARTY_NOTICES.md"
-private const val CREATOR_URL = "https://github.com/A-EDev"
+private const val INSTAGRAM_URL = "https://www.instagram.com/7.06.06?jplx=MXQ2MTB6cmp1ZHh4Nw=="
+private const val EMAIL_URI = "mailto:biswafr@gmail.com"
+private const val CREDITS_URL = "https://github.com/advoxy07-afk/yoink-android/blob/main/THIRD_PARTY_NOTICES.md"
+private const val CREATOR_URL = "https://github.com/advoxy07-afk"
 private const val NEWPIPE_URL = "https://github.com/TeamNewPipe/NewPipeExtractor"
 private const val LICENSE_URL = "https://github.com/advoxy07-afk/yoink-android/blob/main/LICENSE"
-private const val CREATOR_AVATAR_URL = "https://github.com/A-EDev.png?size=144"
+private const val CREATOR_AVATAR_URL = "https://github.com/advoxy07-afk.png?size=144"
 
 private val LogoSize = 72.dp
 private val HeaderPadding = 24.dp
 private val HeaderSpacing = 8.dp
 private val AvatarSize = 48.dp
 
-/** The app's version, where to find and reach the project, and its licences; on a TV, the remote's key guide. */
+/** The app's version, developer contact, upstream credits, and licences; on a TV, the remote's key guide. */
 @Composable
 internal fun AboutScreen(
     onBack: (() -> Unit)?,
@@ -94,9 +96,26 @@ internal fun AboutScreen(
             )
         }
         group(key = "about.contact", header = R.string.section_contact) {
-            nav(AboutIndex.website, icon = Icons.Outlined.Public, showChevron = false, onClick = { open(WEBSITE_URL) })
             nav(AboutIndex.github, iconRes = R.drawable.ic_github, showChevron = false, onClick = { open(GITHUB_URL) })
-            nav(AboutIndex.reddit, icon = IconReddit, showChevron = false, onClick = { open(REDDIT_URL) })
+            row("about.instagram") { shape ->
+                ContactLinkRow(
+                    title = "Instagram",
+                    subtitle = "@7.06.06",
+                    shape = shape,
+                    icon = Icons.Outlined.Public,
+                    onClick = { open(INSTAGRAM_URL) },
+                )
+            }
+            row("about.email") { shape ->
+                ContactLinkRow(
+                    title = "Email",
+                    subtitle = "biswafr@gmail.com",
+                    shape = shape,
+                    icon = Icons.Outlined.Description,
+                    onClick = { open(EMAIL_URI) },
+                )
+            }
+            nav(AboutIndex.reddit, icon = Icons.Outlined.Extension, showChevron = false, onClick = { open(CREDITS_URL) })
         }
         group(key = "about.legal", header = R.string.section_legal) {
             nav(AboutIndex.license, icon = Icons.Outlined.Description, showChevron = false, onClick = { open(LICENSE_URL) })
@@ -190,5 +209,28 @@ private fun CreatorRow(
         trailingContent = { Icon(painterResource(R.drawable.ic_github), contentDescription = null) },
     ) {
         Text(stringResource(R.string.about_creator_name), style = MaterialTheme.typography.titleMedium)
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ContactLinkRow(
+    title: String,
+    subtitle: String,
+    shape: Shape,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit,
+) {
+    SegmentedListItem(
+        onClick = onClick,
+        verticalAlignment = Alignment.CenterVertically,
+        shapes = ListItemDefaults.shapes(shape = shape),
+        colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        leadingContent = {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        },
+        supportingContent = { Text(subtitle) },
+    ) {
+        Text(title, style = MaterialTheme.typography.bodyLarge)
     }
 }

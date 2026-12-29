@@ -1478,7 +1478,7 @@
     <string name="theme_name_cream_paper">Cream Paper</string>
     <string name="theme_desc_cream_paper">Warm paper tones for cosy daytime reading.</string>
     <string name="theme_name_classic_dark">Yoink</string>
-    <string name="theme_desc_classic_dark">Yoink's signature slate-indigo and lavender palette.</string>
+    <string name="theme_desc_classic_dark">Yoink\'s signature slate-indigo and lavender palette.</string>
     <string name="theme_name_true_black">True Black</string>
     <string name="theme_desc_true_black">Pure OLED</string>
     <string name="theme_name_monochrome">Monochrome</string>
@@ -2557,7 +2557,7 @@
     <string name="donation_prompt_never">Don\'t show again</string>
     <!-- About Screen -->
     <string name="about_creator">Creator</string>
-    <string name="about_creator_name">A-EDev</string>
+    <string name="about_creator_name">advoxy07-afk</string>
     <string name="about_website">Website</string>
     <string name="about_website_address">github.com/advoxy07-afk/yoink-android</string>
     <string name="about_reddit">Credits &amp; Notices</string>
