@@ -1,0 +1,12 @@
+YOINK CHANGE LOG
+VERSION: 3.1.0
+DATE: 2026-12-29
+STATUS: stable
+
+MUSIC EXPERIENCE
+- Integrated BitChord Music Home with pure-black canvas, mood chips, Top Picks for You portrait cards, 3-row horizontal Recents pager, and 5-tab floating pill bar (Home, Explore, Radio, Library, Search)
+- Integrated BitChord Full-Screen Player with edge-to-edge fading artwork, bilinear artwork mesh backdrop, capsule scrubber, solid transport buttons, hardware volume slider, and audio output/queue dock
+- Integrated BitChord Synchronized Lyrics with word-by-word highlighting, distance blur, auto-scroll, tap-to-seek, translation/romanization toggles, sync offset, and provider attribution
+- Replaced the mini-player with BitChord's dark frosted pill mini-player
+- Rebranded 147 user-facing strings to Yoink while preserving full GPL-3.0 credits in README and Notices
+- Introduced the new Yoink purple Y-play ribbon logo

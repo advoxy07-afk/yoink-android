@@ -1,0 +1,12 @@
+YOINK CHANGE LOG
+VERSION: 3.2.0
+DATE: 2026-12-29
+STATUS: stable
+
+HIGHLIGHTS
+- Replaced every legacy logo across onboarding, splash screen, notifications, About header, TV banner, and launcher resources with Yoink's purple Y-play mark
+- Locked the app to Yoink's single slate-indigo and lavender theme with Dark, Light, and Follow System modes
+- Removed the legacy App Icon picker from Appearance settings and Settings search
+- Removed the Replay pill from BitChord Music Home for a cleaner Yoink header
+- Updated About screen with developer advoxy07-afk, Instagram (@7.06.06), email (biswafr@gmail.com), and Yoink GitHub release links
+- Replaced bundled changelog with Yoink's actual GitHub release history

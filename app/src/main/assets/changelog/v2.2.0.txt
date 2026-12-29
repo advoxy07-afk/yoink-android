@@ -1,0 +1,8 @@
+YOINK CHANGE LOG
+VERSION: 2.2.0
+DATE: 2026-12-28
+STATUS: stable
+
+HIGHLIGHTS
+- Earlier downloader-focused milestone preserved on archive/v2.2.0-downloader
+- Added YouTube Music InnerTube integration, TTML/LRC synced lyrics parsing, and player polish

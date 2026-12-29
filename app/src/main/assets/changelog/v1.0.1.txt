@@ -1,0 +1,7 @@
+YOINK CHANGE LOG
+VERSION: 1.0.1
+DATE: 2026-12-28
+STATUS: stable
+
+FIXES
+- Patch build and release automation updates
