@@ -167,8 +167,13 @@ fun BitChordNowPlayingScreen(
     LaunchedEffect(activeTrack.videoId, uiState.isPlaybackActive, isActive) {
         if (!isActive) return@LaunchedEffect
         while (true) {
-            val reading = lyricClock.sample(positionState.value, uiState.isPlaybackActive, System.nanoTime())
-            livePosMs = reading
+            val now = System.nanoTime()
+            lyricClock.sync(
+                reportedPositionMs = positionState.value,
+                playing = uiState.isPlaybackActive,
+                nowNanos = now,
+            )
+            livePosMs = lyricClock.currentMs(now)
             androidx.compose.runtime.withFrameNanos { }
         }
     }
