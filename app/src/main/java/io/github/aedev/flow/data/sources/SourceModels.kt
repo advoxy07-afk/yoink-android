@@ -15,9 +15,12 @@ enum class SourceKind(
     val canServeLossless: Boolean,
 ) {
     ADDON("HTTP Addon Plugin", 0, true),
-    JIOSAAVN("JioSaavn", 2, false),
-    YOUTUBE_MUSIC("YouTube Music", 3, false),
-    LOCAL_FILES("Local Files", 4, true),
+    QOBUZ("Qobuz (User Auth)", 1, true),
+    JELLYFIN("Jellyfin Server", 2, true),
+    WEBDAV("WebDAV Music Library", 3, true),
+    JIOSAAVN("JioSaavn", 4, false),
+    YOUTUBE_MUSIC("YouTube Music", 5, false),
+    LOCAL_FILES("Local Files", 6, true),
 }
 
 /** Honest audio quality tiers — never label a lossy stream as lossless or hi-res. */
@@ -46,6 +49,9 @@ data class SourceConfig(
     val version: String = "",
     val allowDownloads: Boolean = false,
     val authHeaderName: String = "",
+    val userId: String = "",
+    val username: String = "",
+    val appId: String = "",
     val supportsLossless: Boolean = kind.canServeLossless,
     val lastProbeOk: Boolean? = null,
     val lastProbeMessage: String = "",
@@ -139,7 +145,10 @@ data class SourceSearchResult(
     val artworkUrl: String,
     val advertisedQuality: AudioQualityTier,
     val directStreamUrl: String? = null,
-)
+) {
+    val mediaId: String
+        get() = SourceMediaIds.encode(sourceId, trackId)
+}
 
 data class ResolvedSourceStream(
     val sourceId: String,
@@ -154,4 +163,29 @@ data class ResolvedSourceStream(
     val qualityTier: AudioQualityTier,
     val manifestType: String,
     val allowDownloads: Boolean,
+    val httpHeaders: Map<String, String> = emptyMap(),
 )
+
+/**
+ * Encodes/decodes non-YouTube music track IDs as `yoink-src:<sourceId>:<trackId>` so
+ * Media3MusicService and DownloadUtil route them directly to [SourceResolver] without
+ * ever interfering with YouTube video or Flow IDs.
+ */
+object SourceMediaIds {
+    const val PREFIX = "yoink-src:"
+
+    fun isExternal(mediaId: String?): Boolean = mediaId?.startsWith(PREFIX) == true
+
+    fun encode(
+        sourceId: String,
+        trackId: String,
+    ): String = "$PREFIX$sourceId:$trackId"
+
+    fun decode(mediaId: String?): Pair<String, String>? {
+        if (mediaId == null || !mediaId.startsWith(PREFIX)) return null
+        val rest = mediaId.removePrefix(PREFIX)
+        val sep = rest.indexOf(':')
+        if (sep <= 0 || sep >= rest.lastIndex) return null
+        return rest.substring(0, sep) to rest.substring(sep + 1)
+    }
+}

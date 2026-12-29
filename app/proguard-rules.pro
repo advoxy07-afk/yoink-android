@@ -68,3 +68,6 @@
 
 ## DedupingAnalyticsCollector proxies this interface, so it must stay a real interface (#2591)
 -keep interface androidx.media3.exoplayer.analytics.AnalyticsCollector
+
+# Keep Media3 FFmpeg native audio decoder bridge (loaded by DefaultRenderersFactory via reflection).
+-keep class androidx.media3.decoder.ffmpeg.** { *; }

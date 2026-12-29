@@ -266,6 +266,103 @@ class SourceRegistry(
         )
     }
 
+    fun addJellyfin(
+        serverUrl: String,
+        name: String,
+        username: String,
+        userId: String,
+        accessToken: String,
+    ): Result<SourceConfig> =
+        runCatching {
+            val base = CleartextGuard.requireAllowedUrl(serverUrl.trim().trimEnd('/'))
+            val id = "jellyfin_${UUID.randomUUID().toString().take(8)}"
+            val nextPriority = (_sources.value.filter { it.kind != SourceKind.YOUTUBE_MUSIC && it.kind != SourceKind.LOCAL_FILES }.maxOfOrNull { it.priority } ?: -1) + 1
+            val cfg =
+                SourceConfig(
+                    id = id,
+                    kind = SourceKind.JELLYFIN,
+                    name = name.ifBlank { "Jellyfin · ${base.substringAfter("://").substringBefore('/')}" },
+                    baseUrl = base,
+                    enabled = true,
+                    priority = nextPriority,
+                    preferredQuality = "original",
+                    allowDownloads = true,
+                    username = username.trim(),
+                    userId = userId.trim(),
+                    supportsLossless = true,
+                    lastProbeOk = true,
+                    lastProbeMessage = "Signed in as ${username.trim()}",
+                )
+            persistence.writeSealedSecret(id, persistence.seal(accessToken.trim()))
+            commit(_sources.value + cfg)
+            cfg
+        }
+
+    fun addWebDav(
+        serverUrl: String,
+        name: String,
+        username: String,
+        password: String,
+    ): Result<SourceConfig> =
+        runCatching {
+            val base = CleartextGuard.requireAllowedUrl(serverUrl.trim().trimEnd('/'))
+            val id = "webdav_${UUID.randomUUID().toString().take(8)}"
+            val nextPriority = (_sources.value.filter { it.kind != SourceKind.YOUTUBE_MUSIC && it.kind != SourceKind.LOCAL_FILES }.maxOfOrNull { it.priority } ?: -1) + 1
+            val cfg =
+                SourceConfig(
+                    id = id,
+                    kind = SourceKind.WEBDAV,
+                    name = name.ifBlank { "WebDAV · ${base.substringAfter("://").substringBefore('/')}" },
+                    baseUrl = base,
+                    enabled = true,
+                    priority = nextPriority,
+                    preferredQuality = "original",
+                    allowDownloads = true,
+                    username = username.trim(),
+                    supportsLossless = true,
+                    lastProbeOk = null,
+                    lastProbeMessage = "Added — tap refresh to verify",
+                )
+            if (password.isNotBlank()) {
+                persistence.writeSealedSecret(id, persistence.seal(password))
+            }
+            commit(_sources.value + cfg)
+            cfg
+        }
+
+    fun addOrUpdateQobuz(
+        appId: String,
+        appSecret: String,
+        userAuthToken: String,
+        preferredQuality: String = "max",
+    ): Result<SourceConfig> =
+        runCatching {
+            require(appId.isNotBlank() && appSecret.isNotBlank() && userAuthToken.isNotBlank()) {
+                "App ID, App Secret, and User Auth Token are all required."
+            }
+            val existing = _sources.value.firstOrNull { it.id == ID_QOBUZ }
+            val cfg =
+                (existing ?: SourceConfig(
+                    id = ID_QOBUZ,
+                    kind = SourceKind.QOBUZ,
+                    name = "Qobuz (User Auth)",
+                    baseUrl = QobuzMusicClient.API_BASE,
+                    enabled = true,
+                    priority = SourceKind.QOBUZ.defaultRank,
+                    preferredQuality = preferredQuality,
+                    supportsLossless = true,
+                )).copy(
+                    enabled = true,
+                    appId = appId.trim(),
+                    preferredQuality = preferredQuality,
+                    lastProbeOk = null,
+                    lastProbeMessage = "Credentials saved (Keystore-sealed)",
+                )
+            persistence.writeSealedSecret(ID_QOBUZ, persistence.seal(QobuzMusicClient.packSecret(appSecret, userAuthToken)))
+            commit(_sources.value.filterNot { it.id == ID_QOBUZ } + cfg)
+            cfg
+        }
+
     fun moveUp(sourceId: String) {
         val list = _sources.value.sortedBy { it.priority }.toMutableList()
         val idx = list.indexOfFirst { it.id == sourceId }
@@ -286,7 +383,7 @@ class SourceRegistry(
 
     fun removeAddon(sourceId: String): Boolean {
         val target = _sources.value.firstOrNull { it.id == sourceId } ?: return false
-        if (target.kind != SourceKind.ADDON) return false
+        if (target.kind !in REMOVABLE_KINDS) return false
         persistence.removeSealedSecret(sourceId)
         commit(_sources.value.filterNot { it.id == sourceId })
         return true
@@ -300,6 +397,9 @@ class SourceRegistry(
         const val ID_YOUTUBE_MUSIC = "builtin_youtube_music"
         const val ID_JIOSAAVN = "builtin_jiosaavn"
         const val ID_LOCAL_FILES = "builtin_local_files"
+        const val ID_QOBUZ = "user_qobuz"
+
+        private val REMOVABLE_KINDS = setOf(SourceKind.ADDON, SourceKind.JELLYFIN, SourceKind.WEBDAV, SourceKind.QOBUZ)
 
         @Volatile
         private var instance: SourceRegistry? = null

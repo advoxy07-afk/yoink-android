@@ -118,6 +118,8 @@ fun BitChordQualityDialog(
                 SignalRow("Bitrate", report.bitrateLabel)
                 SignalRow("Channels", report.channelLabel)
                 SignalRow("Output Device", report.outputDeviceName)
+                SignalRow("FFmpeg Decoder", if (report.ffmpegDecoderAvailable) "Active (ALAC/AC-4/TrueHD/DTS)" else "Unavailable (Platform only)")
+                SignalRow("ReplayGain", report.replayGainLabel)
             }
 
             // Honest bit-perfect verdict

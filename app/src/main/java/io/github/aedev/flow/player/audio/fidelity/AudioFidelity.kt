@@ -33,6 +33,8 @@ data class AudioSignalSnapshot(
     val outputDeviceIsUsbDac: Boolean = false,
     val outputDeviceIsBluetooth: Boolean = false,
     val hasExclusiveUsbDacDriver: Boolean = false,
+    val ffmpegDecoderAvailable: Boolean = false,
+    val replayGainDb: Float? = null,
 )
 
 /** Honest evaluated report shown in the Now Playing quality pill and signal-path sheet. */
@@ -47,6 +49,8 @@ data class AudioFidelityReport(
     val channelLabel: String,
     val outputDeviceName: String,
     val sourceName: String,
+    val ffmpegDecoderAvailable: Boolean,
+    val replayGainLabel: String,
     val isVerifiedBitPerfect: Boolean,
     val bitPerfectVerdict: String,
     val blockers: List<String>,
@@ -143,6 +147,11 @@ object AudioFidelityEvaluator {
                 "Not bit-perfect — standard Android audio path"
             }
 
+        val rgLabel =
+            snapshot.replayGainDb?.let {
+                String.format(java.util.Locale.US, "%+.1f dB", it)
+            } ?: "Off"
+
         return AudioFidelityReport(
             tier = tier,
             badgeLabel = badgeLabel,
@@ -161,6 +170,8 @@ object AudioFidelityEvaluator {
                 },
             outputDeviceName = snapshot.outputDeviceName,
             sourceName = snapshot.sourceName,
+            ffmpegDecoderAvailable = snapshot.ffmpegDecoderAvailable,
+            replayGainLabel = rgLabel,
             isVerifiedBitPerfect = verifiedBitPerfect,
             bitPerfectVerdict = verdict,
             blockers = blockers,
@@ -192,6 +203,9 @@ object AudioFidelityEvaluator {
         return null
     }
 
+    fun isFfmpegDecoderAvailable(): Boolean =
+        runCatching { androidx.media3.decoder.ffmpeg.FfmpegLibrary.isAvailable() }.getOrDefault(false)
+
     fun buildSnapshotFromAndroid(
         context: Context,
         player: Player?,
@@ -202,6 +216,7 @@ object AudioFidelityEvaluator {
         fallbackSampleRateHz: Int = 0,
         fallbackBitDepth: Int = 0,
         fallbackBitrateKbps: Int = 0,
+        replayGainDb: Float? = null,
     ): AudioSignalSnapshot {
         val fmt = extractActiveAudioFormat(player)
         val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
@@ -256,6 +271,8 @@ object AudioFidelityEvaluator {
             outputDeviceIsBluetooth = isBt,
             // Yoink does not bundle BitChord's GPL-3.0-only Rust USB DAC driver / DSD native libs.
             hasExclusiveUsbDacDriver = false,
+            ffmpegDecoderAvailable = isFfmpegDecoderAvailable(),
+            replayGainDb = replayGainDb,
         )
     }
 

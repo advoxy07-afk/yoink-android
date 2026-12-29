@@ -46,7 +46,7 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Run unit tests (BitChord, ReChord, Sources, Lossless & Security)
+      - name: Run unit tests (BitChord, ReChord, Sources, Lossless, ReplayGain, Settings & Security)
         run: >
           ./gradlew :app:testGithubDebugUnitTest
           --tests "io.github.aedev.flow.ui.components.musicplayer.rechord.*"
@@ -54,6 +54,7 @@ jobs:
           --tests "io.github.aedev.flow.data.sources.*"
           --tests "io.github.aedev.flow.player.audio.fidelity.*"
           --tests "io.github.aedev.flow.network.CleartextGuardTest"
+          --tests "io.github.aedev.flow.ui.screens.settings.index.SettingsIndexTest"
           --stacktrace
           -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
           -Pkotlin.daemon.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1g"
@@ -65,6 +66,8 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
+    outputs:
+      has_keystore: ${{ steps.signing.outputs.has_keystore }}
 
     steps:
       - name: Checkout repository
@@ -100,7 +103,7 @@ jobs:
             echo "Release keystore provisioned from GitHub Actions secrets."
           else
             echo "has_keystore=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::RELEASE_KEYSTORE_BASE64 secret not set. Release build requires explicit opt-in."
+            echo "::warning::RELEASE_KEYSTORE_BASE64 secret not set — production release signing skipped; publishing debug APKs as preview artifact only."
           fi
 
       - name: Build Debug APKs (github + foss)
@@ -155,7 +158,7 @@ jobs:
           retention-days: 30
 
   release:
-    name: Publish Signed GitHub Release
+    name: Publish GitHub Release
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-24.04
@@ -164,17 +167,48 @@ jobs:
     environment: release
 
     steps:
-      - name: Download signed release artifacts
+      - name: Download signed release APKs
+        if: needs.build.outputs.has_keystore == 'true'
         uses: actions/download-artifact@v4
         with:
           name: yoink-hybrid-release-apks
           path: release-apks
 
-      - name: Publish GitHub Release
+      - name: Download debug APKs (when release keystore not configured)
+        if: needs.build.outputs.has_keystore != 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: yoink-hybrid-debug-apks
+          path: release-apks
+
+      - name: Publish Signed GitHub Release
+        if: needs.build.outputs.has_keystore == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v3.2.1-yoink-build.${{ github.run_number }}
-          name: YOINK v3.2.1 Hybrid (Build ${{ github.run_number }})
+          tag_name: v3.3.0-yoink-build.${{ github.run_number }}
+          name: YOINK v3.3.0 Hybrid (Build ${{ github.run_number }})
           generate_release_notes: true
           files: release-apks/*.apk
           make_latest: "true"
+
+      - name: Publish Debug-Signed Preview Release
+        if: needs.build.outputs.has_keystore != 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v3.3.0-yoink-debug-build.${{ github.run_number }}
+          name: YOINK v3.3.0 Hybrid Preview — Debug Signed (Build ${{ github.run_number }})
+          prerelease: true
+          body: |
+            Automated CI build of **YOINK v3.3.0** (`com.yoink.downloader`) — **Flow Nightly × BitChord × ReChord Hybrid**.
+
+            > **Note:** `RELEASE_KEYSTORE_BASE64` is not yet configured in repository secrets, so these APKs are **debug-signed preview builds** (not production-signed). See `docs/RELEASE_SIGNING.md` to configure persistent release signing.
+
+            ### Highlights
+            - **FFmpeg (`librempeg`, GPL-3.0) native audio decoder** (`arm64-v8a`, `armeabi-v7a`, `x86_64`) + Media3 1.11.0 `FfmpegAudioRenderer` (AC-4, ALAC, AC-3, E-AC-3, TrueHD, MLP, DTS, FLAC, MP3, AAC, Vorbis, Opus, PCM).
+            - **ReplayGain tag parser & normalization** (FLAC/Vorbis, ID3v2 `TXXX`, peak-limited Off/Track/Album/Smart modes) for local & external tracks; Flow's YouTube loudness stays untouched.
+            - **Expanded Music Sources**: HTTP JSON Addons, Direct Qobuz (user-authorized credentials), Jellyfin Audio servers, WebDAV Music Libraries (XXE-hardened PROPFIND), opt-in JioSaavn (lossy AAC), and SpineModule Index Inspector.
+            - **Real Playback & Search Integration**: `DownloadUtil.resolveStream` routes `yoink-src:` tracks & higher-priority external upgrades; BitChord Search tab queries enabled external sources directly.
+            - **Security Hardening**: Keystore-sealed credentials, fail-closed release signing, HTTPS-only remote `network_security_config.xml` + `CleartextGuard`, least-privilege CI.
+            - **ReChord Appearance Editors**: Vinyl wax/RPM/sheen/auto-lift, Tape shell/spool, Speaker cone/excursion, Poster arc/lyric scale, OLED backdrop.
+            - **Flow Tube Preserved**: Video playback, Shorts, channels, subscriptions, downloads, SponsorBlock, PiP, history, and TV unchanged.
+          files: release-apks/*.apk

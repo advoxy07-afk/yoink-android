@@ -200,8 +200,9 @@ fun BitChordNowPlayingScreen(
             }.getOrNull()
         }
     val eqActive by (eqRepository?.needsProcessing ?: remember { kotlinx.coroutines.flow.MutableStateFlow(false) }).collectAsState()
+    val activeReplayGainDb by io.github.aedev.flow.player.audio.fidelity.ReplayGainStore.activeGainDb.collectAsState()
     val fidelityReport: AudioFidelityReport =
-        remember(livePlayer, activeTrack.videoId, resolvedSource, trackFormatTick, eqActive, isActive) {
+        remember(livePlayer, activeTrack.videoId, resolvedSource, trackFormatTick, eqActive, activeReplayGainDb, isActive) {
             val params = livePlayer?.playbackParameters
             val speedChanged =
                 if (params != null) {
@@ -221,6 +222,7 @@ fun BitChordNowPlayingScreen(
                     fallbackSampleRateHz = resolvedSource?.sampleRateHz ?: 0,
                     fallbackBitDepth = resolvedSource?.bitDepth ?: 0,
                     fallbackBitrateKbps = resolvedSource?.bitrateKbps ?: 0,
+                    replayGainDb = activeReplayGainDb,
                 ),
             )
         }

@@ -1,8 +1,9 @@
 /*
- * Priority-ordered music source resolver unifying HTTP Addons, opt-in JioSaavn,
- * and Flow's YouTube Music fallback behind one interface.
+ * Priority-ordered music source resolver unifying HTTP Addons, user-authorized Qobuz,
+ * Jellyfin, WebDAV Music Libraries, opt-in JioSaavn, and Flow's YouTube Music fallback
+ * behind one interface.
  *
- * Strictly preserves upstream source honesty: never re-labels a lossy stream as lossless,
+ * Strictly preserves source honesty: never re-labels a lossy stream as lossless,
  * never bypasses DRM/encrypted streams, and enforces CleartextGuard on every remote URL.
  */
 package io.github.aedev.flow.data.sources
@@ -29,6 +30,9 @@ class SourceResolver(
     private val registry: SourceRegistry,
     private val addonClient: AddonClient = AddonClient(),
     private val jioSaavnSource: JioSaavnSource = JioSaavnSource(),
+    private val jellyfinClient: JellyfinMusicClient = JellyfinMusicClient(),
+    private val webDavClient: WebDavMusicClient = WebDavMusicClient(),
+    private val qobuzClient: QobuzMusicClient = QobuzMusicClient(),
 ) {
     /** Tracks metadata for the most recently resolved non-YT stream so the quality UI stays honest. */
     private val _lastResolved = MutableStateFlow<ActiveSourceInfo?>(null)
@@ -38,10 +42,15 @@ class SourceResolver(
         _lastResolved.value = null
     }
 
+    /** True if any non-YouTube external source is currently enabled (fast zero-I/O check). */
+    fun hasEnabledExternalSources(): Boolean =
+        registry.orderedEnabledSources.any {
+            it.kind != SourceKind.YOUTUBE_MUSIC && it.kind != SourceKind.LOCAL_FILES
+        }
+
     /**
-     * Searches every enabled external source (Addons & opt-in JioSaavn) in priority order
-     * and returns grouped results. YouTube Music search continues through Flow's existing
-     * InnerTube repository so nothing duplicates or slows down native YT Music browsing.
+     * Searches every enabled external source in priority order and returns combined hits.
+     * YouTube Music search continues through Flow's native InnerTube repository.
      */
     suspend fun searchExternalSources(
         query: String,
@@ -54,14 +63,26 @@ class SourceResolver(
             when (source.kind) {
                 SourceKind.ADDON -> {
                     val secret = registry.getAuthHeaderValue(source.id)
-                    addonClient.search(source, query, title, artist, secret).onSuccess { hits ->
-                        results.addAll(hits)
+                    addonClient.search(source, query, title, artist, secret).onSuccess(results::addAll)
+                }
+                SourceKind.QOBUZ -> {
+                    val creds = QobuzMusicClient.unpackCredentials(source.appId, registry.getAuthHeaderValue(source.id))
+                    if (creds.isComplete) {
+                        qobuzClient.search(source, query, creds).onSuccess(results::addAll)
                     }
                 }
-                SourceKind.JIOSAAVN -> {
-                    jioSaavnSource.search(source, query).onSuccess { hits ->
-                        results.addAll(hits)
+                SourceKind.JELLYFIN -> {
+                    val token = registry.getAuthHeaderValue(source.id)
+                    if (token.isNotBlank()) {
+                        jellyfinClient.search(source, query, token).onSuccess(results::addAll)
                     }
+                }
+                SourceKind.WEBDAV -> {
+                    val password = registry.getAuthHeaderValue(source.id)
+                    webDavClient.indexAudioTracks(source, password, query = query, maxTracks = 50).onSuccess(results::addAll)
+                }
+                SourceKind.JIOSAAVN -> {
+                    jioSaavnSource.search(source, query).onSuccess(results::addAll)
                 }
                 SourceKind.YOUTUBE_MUSIC, SourceKind.LOCAL_FILES -> Unit
             }
@@ -71,8 +92,8 @@ class SourceResolver(
 
     /**
      * Attempts to resolve a higher-priority playable stream for [title]/[artist] from enabled
-     * Addons or opt-in JioSaavn. Returns null when no external source matches (caller falls back
-     * seamlessly to YouTube Music).
+     * external sources ranked BEFORE YouTube Music. Returns null when none match (caller falls
+     * back seamlessly to YouTube Music).
      */
     suspend fun resolveBestExternalStream(
         title: String,
@@ -83,6 +104,10 @@ class SourceResolver(
         if (query.isBlank()) return null
 
         for (source in registry.orderedEnabledSources) {
+            if (source.kind == SourceKind.YOUTUBE_MUSIC) {
+                // Respect user's priority order: stop upgrading once YouTube Music is reached.
+                return null
+            }
             when (source.kind) {
                 SourceKind.ADDON -> {
                     val secret = registry.getAuthHeaderValue(source.id)
@@ -104,10 +129,48 @@ class SourceResolver(
                                 qualityTier = best.advertisedQuality,
                                 manifestType = "none",
                                 allowDownloads = source.allowDownloads,
+                                httpHeaders =
+                                    if (source.authHeaderName.isNotBlank() && secret.isNotBlank()) {
+                                        mapOf(source.authHeaderName to secret)
+                                    } else {
+                                        emptyMap()
+                                    },
                             )
                         } else {
                             addonClient.resolveStream(source, best.trackId, secret).getOrNull()
                         }
+                    if (resolved != null) {
+                        recordResolved(source, resolved)
+                        return resolved
+                    }
+                }
+                SourceKind.QOBUZ -> {
+                    val creds = QobuzMusicClient.unpackCredentials(source.appId, registry.getAuthHeaderValue(source.id))
+                    if (!creds.isComplete) continue
+                    val hits = qobuzClient.search(source, query, creds, limit = 8).getOrNull().orEmpty()
+                    val best = pickBestMatch(hits, title, artist, expectedDurationSec) ?: continue
+                    val resolved = qobuzClient.resolveStream(source, best.trackId, creds).getOrNull()
+                    if (resolved != null) {
+                        recordResolved(source, resolved)
+                        return resolved
+                    }
+                }
+                SourceKind.JELLYFIN -> {
+                    val token = registry.getAuthHeaderValue(source.id)
+                    if (token.isBlank()) continue
+                    val hits = jellyfinClient.search(source, query, token, limit = 8).getOrNull().orEmpty()
+                    val best = pickBestMatch(hits, title, artist, expectedDurationSec) ?: continue
+                    val resolved = jellyfinClient.resolveStream(source, best.trackId, token).getOrNull()
+                    if (resolved != null) {
+                        recordResolved(source, resolved)
+                        return resolved
+                    }
+                }
+                SourceKind.WEBDAV -> {
+                    val password = registry.getAuthHeaderValue(source.id)
+                    val hits = webDavClient.indexAudioTracks(source, password, query = title, maxTracks = 15).getOrNull().orEmpty()
+                    val best = pickBestMatch(hits, title, artist, expectedDurationSec) ?: continue
+                    val resolved = webDavClient.resolveStream(source, best.trackId, password).getOrNull()
                     if (resolved != null) {
                         recordResolved(source, resolved)
                         return resolved
@@ -122,10 +185,18 @@ class SourceResolver(
                         return resolved
                     }
                 }
-                SourceKind.YOUTUBE_MUSIC, SourceKind.LOCAL_FILES -> Unit
+                SourceKind.LOCAL_FILES, SourceKind.YOUTUBE_MUSIC -> Unit
             }
         }
         return null
+    }
+
+    /** Resolves a direct `yoink-src:<sourceId>:<trackId>` media ID straight to a playable stream. */
+    suspend fun resolveByMediaId(mediaId: String): Result<ResolvedSourceStream> {
+        val (sourceId, trackId) =
+            SourceMediaIds.decode(mediaId)
+                ?: return Result.failure(IllegalArgumentException("Invalid external mediaId: $mediaId"))
+        return resolveSpecificStream(sourceId, trackId)
     }
 
     suspend fun resolveSpecificStream(
@@ -135,9 +206,23 @@ class SourceResolver(
         val source =
             registry.sources.value.firstOrNull { it.id == sourceId }
                 ?: return Result.failure(IllegalArgumentException("Source $sourceId not found."))
+        val secret = registry.getAuthHeaderValue(source.id)
         val result =
             when (source.kind) {
-                SourceKind.ADDON -> addonClient.resolveStream(source, trackId, registry.getAuthHeaderValue(source.id))
+                SourceKind.ADDON ->
+                    addonClient.resolveStream(source, trackId, secret).map { stream ->
+                        if (source.authHeaderName.isNotBlank() && secret.isNotBlank() && stream.httpHeaders.isEmpty()) {
+                            stream.copy(httpHeaders = mapOf(source.authHeaderName to secret))
+                        } else {
+                            stream
+                        }
+                    }
+                SourceKind.QOBUZ -> {
+                    val creds = QobuzMusicClient.unpackCredentials(source.appId, secret)
+                    qobuzClient.resolveStream(source, trackId, creds)
+                }
+                SourceKind.JELLYFIN -> jellyfinClient.resolveStream(source, trackId, secret)
+                SourceKind.WEBDAV -> webDavClient.resolveStream(source, trackId, secret)
                 SourceKind.JIOSAAVN -> jioSaavnSource.resolveStream(source, trackId)
                 else -> Result.failure(UnsupportedOperationException("Source ${source.kind} uses native playback."))
             }
@@ -145,33 +230,50 @@ class SourceResolver(
         return result
     }
 
-    suspend fun probeAddon(
-        sourceId: String,
-    ): Result<AddonManifest> {
+    /** Probes health / manifest version (supports HTTP Addons, Jellyfin, WebDAV, and Qobuz). */
+    suspend fun probeAddon(sourceId: String): Result<String> {
         val source =
             registry.sources.value.firstOrNull { it.id == sourceId }
                 ?: return Result.failure(IllegalArgumentException("Source $sourceId not found."))
-        if (source.kind != SourceKind.ADDON) {
-            return Result.failure(UnsupportedOperationException("Only HTTP addons can be probed."))
-        }
         val secret = registry.getAuthHeaderValue(source.id)
-        val result = addonClient.probeHealth(source, secret)
-        result
-            .onSuccess { manifest ->
-                registry.updateProbeResult(
-                    sourceId = source.id,
-                    ok = true,
-                    message = "Healthy · v${manifest.version.ifBlank { "1" }}",
-                    manifest = manifest,
-                )
-            }.onFailure { err ->
-                registry.updateProbeResult(
-                    sourceId = source.id,
-                    ok = false,
-                    message = err.message ?: "Connection failed",
-                )
+        return when (source.kind) {
+            SourceKind.ADDON -> {
+                val res = addonClient.probeHealth(source, secret)
+                res.onSuccess { manifest ->
+                    val oldVer = source.version
+                    val newVer = manifest.version.ifBlank { "1" }
+                    val msg =
+                        if (oldVer.isNotBlank() && oldVer != newVer) {
+                            "Updated v$oldVer → v$newVer"
+                        } else {
+                            "Healthy · v$newVer"
+                        }
+                    registry.updateProbeResult(source.id, true, msg, manifest)
+                }.onFailure { err ->
+                    registry.updateProbeResult(source.id, false, err.message ?: "Connection failed")
+                }.map { it.version.ifBlank { "1" } }
             }
-        return result
+            SourceKind.JELLYFIN -> {
+                val res = jellyfinClient.probeHealth(source, secret)
+                res.onSuccess { msg -> registry.updateProbeResult(source.id, true, msg) }
+                    .onFailure { err -> registry.updateProbeResult(source.id, false, err.message ?: "Probe failed") }
+                res
+            }
+            SourceKind.WEBDAV -> {
+                val res = webDavClient.probeHealth(source, secret)
+                res.onSuccess { count -> registry.updateProbeResult(source.id, true, "Connected · $count root items") }
+                    .onFailure { err -> registry.updateProbeResult(source.id, false, err.message ?: "PROPFIND failed") }
+                res.map { "$it items" }
+            }
+            SourceKind.QOBUZ -> {
+                val creds = QobuzMusicClient.unpackCredentials(source.appId, secret)
+                val res = qobuzClient.search(source, "test", creds, limit = 1)
+                res.onSuccess { registry.updateProbeResult(source.id, true, "Authenticated & reachable") }
+                    .onFailure { err -> registry.updateProbeResult(source.id, false, err.message ?: "Auth check failed") }
+                res.map { "OK" }
+            }
+            else -> Result.failure(UnsupportedOperationException("Built-in source does not require health probing."))
+        }
     }
 
     private fun recordResolved(
@@ -214,7 +316,6 @@ class SourceResolver(
                         val diff = kotlin.math.abs(item.durationSec - expectedDurationSec)
                         if (diff <= 3) score += 4 else if (diff <= 10) score += 2 else if (diff > 30) score -= 4
                     }
-                    // Slight preference for honest lossless when title/artist match identically
                     if (item.advertisedQuality.isLossless) score += 1
                     item to score
                 }.filter { it.second >= 6 }
