@@ -91,23 +91,17 @@ internal fun AppearanceScreen(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val iconAppliedMessage = stringResource(R.string.app_icon_apply_toast)
-    var showIconDialog by rememberSaveable { mutableStateOf(false) }
     var showInterfaceDialog by rememberSaveable { mutableStateOf(false) }
     var showNewSettingsDialog by rememberSaveable { mutableStateOf(false) }
     var showLoadingAnimationDialog by rememberSaveable { mutableStateOf(false) }
     val highlightNewSettings by viewModel.newSettingsHighlight.collectAsStateWithLifecycle()
 
     val themeSummary =
-        if (themeMode == ThemeMode.SYSTEM) {
-            stringResource(R.string.theme_name_system_default)
-        } else {
-            stringResource(
-                R.string.settings_value_pair,
-                customThemeName.takeIf { themeMode == ThemeMode.CUSTOM } ?: stringResource(ThemeCatalog.nameRes(themeMode)),
-                stringResource(themeVariantLabel(themeVariant)),
-            )
+        when {
+            themeMode == ThemeMode.SYSTEM -> stringResource(R.string.theme_name_system_default)
+            themeVariant == io.github.aedev.flow.ui.theme.ThemeVariant.LIGHT -> stringResource(R.string.appearance_variant_light)
+            else -> stringResource(R.string.appearance_variant_dark)
         }
-    val iconSummary = stringResource(appIconOption(appIcon).nameRes)
     val fontSummary = fontLabel(font)
     val interfaceSummary = stringResource(interfaceModeLabel(interfaceMode))
     val viewModeOptions =
@@ -162,13 +156,6 @@ internal fun AppearanceScreen(
                 value = fontSummary,
                 icon = Icons.Outlined.TextFields,
                 onClick = { onNavigate(SettingsTarget(SettingsDestination.FONT)) },
-            )
-            nav(
-                AppearanceIndex.appIcon,
-                value = iconSummary,
-                icon = Icons.Outlined.AppShortcut,
-                showChevron = false,
-                onClick = { showIconDialog = true },
             )
             nav(
                 AppearanceIndex.interfaceMode,
@@ -274,17 +261,6 @@ internal fun AppearanceScreen(
                 nav(DestinationIndex.entry(destination), onClick = { onNavigate(SettingsTarget(destination)) })
             }
         }
-    }
-
-    if (showIconDialog) {
-        AppIconDialog(
-            selected = appIcon,
-            onApply = { suffix ->
-                viewModel.setAppIcon(suffix)
-                scope.launch { snackbarHostState.showSnackbar(iconAppliedMessage) }
-            },
-            onDismiss = { showIconDialog = false },
-        )
     }
 
     if (showNewSettingsDialog) {

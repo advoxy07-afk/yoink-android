@@ -183,10 +183,8 @@ fun FlowTheme(
             textSecondary = colorScheme.onSurfaceVariant,
             border = colorScheme.outlineVariant,
             success = colorScheme.tertiary,
-            // Brand mark, not a scheme role: the Shorts glyph is red in every theme.
-            shortsAccent = YouTubeRed,
-            // The creator's like reads as YouTube's own mark, so it keeps the full red in every theme.
-            creatorHeart = YouTubeRed,
+            shortsAccent = colorScheme.primary,
+            creatorHeart = colorScheme.primary,
         )
 
     CompositionLocalProvider(LocalExtendedColors provides extendedColors) {
@@ -200,9 +198,9 @@ fun FlowTheme(
 }
 
 /**
- * Non-composable resolution of the app's active color scheme. Single source of truth
- * shared by [FlowTheme] and the home-screen widgets, so widgets always render in the
- * exact palette the user selected in-app (including custom and Material You themes).
+ * Non-composable resolution of Yoink's single signature color scheme (matching Screenshot 3:
+ * Catppuccin dark #11111B / #1E1E2E / #CBA6F7 and light #EFF1F5 / #E6E9EF / #8839EF).
+ * Shared by [FlowTheme] and home-screen widgets.
  */
 fun resolveFlowColorScheme(
     context: Context,
@@ -214,25 +212,13 @@ fun resolveFlowColorScheme(
     systemDarkThemeMode: ThemeMode,
     systemDarkThemeVariant: ThemeVariant,
 ): ColorScheme {
-    val (effectiveThemeMode, effectiveVariant) =
-        resolveFlowThemeSlot(isSystemDark, themeMode, themeVariant, systemLightThemeMode, systemDarkThemeMode, systemDarkThemeVariant)
-    return when {
-        effectiveThemeMode == ThemeMode.MATERIAL_YOU && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            when (effectiveVariant) {
-                ThemeVariant.LIGHT -> dynamicLightColorScheme(context)
-                ThemeVariant.DARK -> dynamicDarkColorScheme(context)
-                ThemeVariant.AMOLED -> dynamicDarkColorScheme(context).withBlackSurfaces()
-            }
+    val effectiveVariant =
+        when {
+            themeMode == ThemeMode.SYSTEM -> if (isSystemDark) ThemeVariant.DARK else ThemeVariant.LIGHT
+            themeMode == ThemeMode.LIGHT || themeVariant == ThemeVariant.LIGHT -> ThemeVariant.LIGHT
+            else -> ThemeVariant.DARK
         }
-
-        effectiveThemeMode == ThemeMode.CUSTOM && customTheme != null -> {
-            customTheme.colorsFor(effectiveVariant).toColorScheme(effectiveVariant)
-        }
-
-        else -> {
-            FlowPalettes.forMode(effectiveThemeMode).colorsFor(effectiveVariant).toColorScheme(effectiveVariant)
-        }
-    }
+    return FlowPalettes.forMode(ThemeMode.CATPPUCCIN).colorsFor(effectiveVariant).toColorScheme(effectiveVariant)
 }
 
 /** The palette and variant the app shows while the system is in one night mode. */

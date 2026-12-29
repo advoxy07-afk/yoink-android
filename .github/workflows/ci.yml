@@ -79,22 +79,22 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v3.1.0-yoink-build.${{ github.run_number }}
-          name: YOINK v3.1.0 Hybrid — Flow Nightly × BitChord (Build ${{ github.run_number }})
+          tag_name: v3.2.0-yoink-build.${{ github.run_number }}
+          name: YOINK v3.2.0 Hybrid — Single Theme & Clean Rebrand (Build ${{ github.run_number }})
           body: |
-            Automated build of **YOINK v3.1.0** (`com.yoink.downloader`) — **Flow Nightly (`f6308f4c`) × BitChord (`TeamBitChord/BitChord`) / ReChord (`v1.33.0`)**.
+            Automated build of **YOINK v3.2.0** (`com.yoink.downloader`) — **Flow Nightly (`f6308f4c`) × BitChord (`TeamBitChord/BitChord`) / ReChord (`v1.33.0`)**.
 
             ### Credits & Attribution (GPL-3.0)
             - **[Flow Tube / Flow Nightly](https://github.com/Flow-Tube/Flow)** — YouTube video foundation, InnerTube/SABR/UMP stack, downloader, Room database, and lyrics providers.
             - **[BitChord](https://github.com/TeamBitChord/BitChord)** — Music Home, Top Picks shelf, `FadeCurve`, `BitChordIcons`, `ArtworkMeshBackdrop`, transport vectors, Now Playing layout, synchronized lyrics design, floating glass mini-player, and floating pill navigation bar.
             - **[ReChord](https://github.com/dabestakoh/ReChord)** — Alternate player skins (Vinyl, Poster, Tape Deck, Speaker).
 
-            ### What's New in v3.1.0
-            - **New Yoink Logo** (obsidian + purple/lavender Y-play ribbon) across launcher icons, monochrome themed icons, Video Home header, and Music Home header.
-            - **Complete Yoink Rebranding**: 147 user-facing strings updated from Flow → Yoink while preserving full upstream credits, licenses, and file paths.
-            - **Authentic BitChord Music Home**: Pure-black canvas, Yoink Replay pill, live mood chips, 3:4 `Top Picks for You` portrait cards with blurred lower extensions & circular artist collages, 3-row horizontal `Recents` pager, floating glass pill mini-player, and 5-tab floating pill bottom bar (`Home`, `Explore`, `Radio`, `Library`, `Search`).
-            - **Authentic BitChord Full-Screen Player & Synced Lyrics**: Edge-to-edge hero artwork dissolving via `smootherStep` into BitChord's rotated-below-seam bilinear artwork mesh backdrop, live word-synced lyric strip, capsule scrubber (`0:00` / `-0:00`), solid `bc_player_*` transport buttons, hardware volume slider, bottom dock (Lyrics bubble, Output/Skins pill, Queue + repeat/shuffle/infinity badge), and word-by-word karaoke lyrics with distance blur, Translate/Romanize/Sync pills, and underlined provider attribution.
-            - **One Unified Playback Engine**: Single `Media3MusicService` / `EnhancedMusicPlayerManager` across everything.
+            ### What's New in v3.2.0
+            - **First-Launch / Onboarding & Drawables Rebranded**: Replaced the red `F` logo in Onboarding (`FlowLogo`), splash screen (`ic_splash_logo`), notifications (`ic_notification_logo`), `ic_flow_logo`, and About header with Yoink's purple Y-play logo.
+            - **Removed App Icon Picker**: Removed the legacy Flow App Icon picker from Appearance settings and Settings search.
+            - **Single Yoink Theme Only (Light & Dark)**: Locked the entire app to Yoink's signature slate-indigo / lavender palette (Dark `#11111B` / `#1E1E2E` / `#CBA6F7`, Light `#EFF1F5` / `#E6E9EF` / `#8839EF`). Simplified Theme settings to Follow System / Dark / Light.
+            - **Removed Replay Pill**: Removed the `REPLAY` button from the BitChord Music Home top bar.
+            - **Clean Yoink Branding**: Updated About links, theme strings, and splash colors to `#11111B` / `#EFF1F5`.
 
             ### APK Downloads
             - Recommended for most phones: **`app-github-arm64-v8a-release.apk`**

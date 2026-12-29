@@ -280,7 +280,6 @@ internal object AppearanceIndex {
 
     val all =
         listOf(
-            appIcon,
             interfaceMode,
             skeletonGradient,
             loadingAnimation,
@@ -370,7 +369,7 @@ internal object ThemeIndex {
             availability = SettingAvailability.MinSdk(android.os.Build.VERSION_CODES.S),
         )
 
-    val all = listOf(followSystem, lightModeTheme, darkModeTheme, darkModeStyle, style, palettes, materialYou)
+    val all = listOf(followSystem, style)
 }
 
 internal object CustomThemeIndex {

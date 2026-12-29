@@ -52,12 +52,12 @@ import io.github.aedev.flow.ui.screens.settings.index.DestinationIndex
 
 private enum class AboutDialog { CHANGELOG, DEVICE, NOTICES }
 
-private const val WEBSITE_URL = "https://flow-tube.org"
-private const val GITHUB_URL = "https://github.com/Flow-Tube/Flow"
-private const val REDDIT_URL = "https://www.reddit.com/r/Flow_Official/"
+private const val WEBSITE_URL = "https://github.com/advoxy07-afk/yoink-android"
+private const val GITHUB_URL = "https://github.com/advoxy07-afk/yoink-android"
+private const val REDDIT_URL = "https://github.com/advoxy07-afk/yoink-android/blob/main/THIRD_PARTY_NOTICES.md"
 private const val CREATOR_URL = "https://github.com/A-EDev"
 private const val NEWPIPE_URL = "https://github.com/TeamNewPipe/NewPipeExtractor"
-private const val LICENSE_URL = "https://github.com/Flow-Tube/Flow/blob/main/License"
+private const val LICENSE_URL = "https://github.com/advoxy07-afk/yoink-android/blob/main/LICENSE"
 private const val CREATOR_AVATAR_URL = "https://github.com/A-EDev.png?size=144"
 
 private val LogoSize = 72.dp
@@ -137,11 +137,11 @@ private fun AboutHeader() {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(HeaderSpacing),
     ) {
-        Icon(
-            painter = painterResource(R.drawable.ic_notification_logo),
-            contentDescription = null,
+        androidx.compose.foundation.Image(
+            painter = painterResource(R.drawable.yoink_logo_mark),
+            contentDescription = stringResource(R.string.app_name),
+            contentScale = ContentScale.Fit,
             modifier = Modifier.size(LogoSize),
-            tint = MaterialTheme.colorScheme.onSurface,
         )
         Text(
             text = stringResource(R.string.app_name),

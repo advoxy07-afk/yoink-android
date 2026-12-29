@@ -500,14 +500,9 @@ private fun BitChordMusicHomeTab(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(top = 6.dp, bottom = bottomPadding),
         ) {
-            // Top bar: New Yoink purple Y-play mark + Replay/Mix pill + Videos return + Profile circle (Screenshot 1!)
+            // Top bar: New Yoink purple Y-play brand mark + YOINK + Videos return + Settings
             item(key = "header") {
                 BitChordMusicTopBar(
-                    onReplayClick = {
-                        val pool = (uiState.onRepeatTracks + uiState.history + uiState.forYouTracks).distinctBy { it.videoId }
-                        pool.firstOrNull()?.let { onSongClick(it, pool, "Replay Mix") }
-                    },
-                    showReplayPill = (uiState.onRepeatTracks + uiState.history + uiState.forYouTracks).isNotEmpty(),
                     onBackToVideos = onBackToVideos,
                     onOpenSettings = onOpenSettings,
                 )
@@ -714,8 +709,6 @@ private fun BitChordMusicHomeTab(
 
 @Composable
 private fun BitChordMusicTopBar(
-    onReplayClick: () -> Unit,
-    showReplayPill: Boolean,
     onBackToVideos: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
@@ -727,7 +720,6 @@ private fun BitChordMusicTopBar(
                 .padding(top = 8.dp, bottom = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Yoink's new purple Y-play brand mark (replaces BitChord logo with original Yoink identity!)
         Image(
             painter = painterResource(R.drawable.yoink_logo_mark),
             contentDescription = "Yoink Music",
@@ -735,44 +727,13 @@ private fun BitChordMusicTopBar(
             modifier = Modifier.size(34.dp).clickable(onClick = onBackToVideos),
         )
         Spacer(Modifier.width(10.dp))
-        if (showReplayPill) {
-            Row(
-                modifier =
-                    Modifier
-                        .clip(CircleShape)
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(Color(0xFF7B2CBF), Color(0xFFA259FF)),
-                            ),
-                        )
-                        .clickable(onClick = onReplayClick)
-                        .padding(horizontal = 11.dp, vertical = 5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-                Text(
-                    text = "REPLAY",
-                    color = Color.White,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = 0.6.sp,
-                )
-                Icon(
-                    imageVector = Icons.Rounded.PlayArrow,
-                    contentDescription = "Play Replay Mix",
-                    tint = Color.White,
-                    modifier = Modifier.size(13.dp),
-                )
-            }
-        } else {
-            Text(
-                text = "YOINK",
-                color = Color.White,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.ExtraBold,
-                letterSpacing = 1.sp,
-            )
-        }
+        Text(
+            text = "YOINK",
+            color = Color.White,
+            fontSize = 19.sp,
+            fontWeight = FontWeight.ExtraBold,
+            letterSpacing = 1.sp,
+        )
         Spacer(Modifier.weight(1f))
         // Clean pill shortcut back to Flow Video Home
         Box(

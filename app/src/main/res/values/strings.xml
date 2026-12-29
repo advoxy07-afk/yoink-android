@@ -1235,7 +1235,7 @@
     <string name="icon_name_material_sky">Material Sky</string>
     <string name="icon_name_material_mint">Material Mint</string>
     <string name="icon_name_expressive_scallop">Scallop</string>
-    <string name="icon_name_expressive_segmented">Segmented F</string>
+    <string name="icon_name_expressive_segmented">Segmented Y</string>
     <string name="icon_name_expressive_play">Sunny Play</string>
     <string name="icon_name_expressive_sky">Sky Clover</string>
     <string name="icon_name_expressive_mint">Mint Flower</string>
@@ -1477,8 +1477,8 @@
     <string name="theme_desc_sky_blue">A light, airy palette with open sky blues.</string>
     <string name="theme_name_cream_paper">Cream Paper</string>
     <string name="theme_desc_cream_paper">Warm paper tones for cosy daytime reading.</string>
-    <string name="theme_name_classic_dark">Yoink Default</string>
-    <string name="theme_desc_classic_dark">The original Yoink palette with the YouTube red accent.</string>
+    <string name="theme_name_classic_dark">Yoink</string>
+    <string name="theme_desc_classic_dark">Yoink's signature slate-indigo and lavender palette.</string>
     <string name="theme_name_true_black">True Black</string>
     <string name="theme_desc_true_black">Pure OLED</string>
     <string name="theme_name_monochrome">Monochrome</string>
@@ -2559,9 +2559,9 @@
     <string name="about_creator">Creator</string>
     <string name="about_creator_name">A-EDev</string>
     <string name="about_website">Website</string>
-    <string name="about_website_address">flow-tube.org</string>
-    <string name="about_reddit">Reddit</string>
-    <string name="about_reddit_subtitle">r/Flow_Official</string>
+    <string name="about_website_address">github.com/advoxy07-afk/yoink-android</string>
+    <string name="about_reddit">Credits &amp; Notices</string>
+    <string name="about_reddit_subtitle">Flow Tube, BitChord &amp; ReChord (GPL-3.0)</string>
     <string name="github_subtitle">Source code &amp; Issues</string>
     <string name="newpipe_extractor_title">NewPipe Extractor</string>
     <string name="newpipe_extractor_credit">Where Flow\'s YouTube extraction began</string>
@@ -4985,7 +4985,7 @@
     <string name="settings_network_summary">Stream client and proxy</string>
     <string name="settings_wellbeing_summary">Watch time and break reminders</string>
     <string name="settings_about_summary">Version, licence and links</string>
-    <string name="settings_theme_summary">Palette and light or dark style</string>
+    <string name="settings_theme_summary">Light, dark, or system mode</string>
     <string name="settings_font_title">Font</string>
     <string name="settings_font_summary">The typeface used across Yoink</string>
     <string name="settings_keywords_font">typeface, text, letters, ttf, otf</string>
