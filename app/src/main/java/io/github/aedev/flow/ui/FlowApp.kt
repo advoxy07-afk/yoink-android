@@ -377,7 +377,9 @@ fun FlowApp(
         val isMusicCoveringContent = isMusicSheetShown && musicPlayerSheetState.isExpanded
         val isPlayerCoveringContent =
             (playerVisible && playerSheetState.currentValue == PlayerSheetValue.Expanded) || isMusicCoveringContent
-        val barOnScreen = navigationBarShown(currentTab, currentEntry?.destination?.route, searchShowsNavBar, innerPagesShowNavBar)
+        val onBitChordMusicHome = currentEntry?.destination?.route == "music"
+        val barOnScreen =
+            !onBitChordMusicHome && navigationBarShown(currentTab, currentEntry?.destination?.route, searchShowsNavBar, innerPagesShowNavBar)
         val showBottomNav = !isInPipMode && barOnScreen && !isPlayerCoveringContent
         // The video player covers the bar rather than removing it, so the bar can ride the collapse.
         val barComposed = !isInPipMode && barOnScreen && !isMusicCoveringContent
@@ -400,11 +402,11 @@ fun FlowApp(
             (isMusicSheetShown && !musicPlayerSheetState.isDismissed && !musicPlayerSheetState.isExpanded) || showVideoBar || showRemoteBar
         val (bottomInsets, miniPlayerBounds, miniPlayerDock) =
             rememberFlowBottomChrome(
-                barPresent = isBottomNavPresent,
-                barShown = isBottomNavShown,
+                barPresent = isBottomNavPresent || onBitChordMusicHome,
+                barShown = isBottomNavShown || onBitChordMusicHome,
                 miniPlayerShown = isMiniBarObscuringContent,
                 systemBottomPx = navBarBottomInset,
-                barHeight = if (usesNavigationRail) 0.dp else navigationBarHeight,
+                barHeight = if (usesNavigationRail) 0.dp else if (onBitChordMusicHome) 74.dp else navigationBarHeight,
                 containerWidthPx = constraints.maxWidth.toFloat(),
                 railWidth = if (usesNavigationRail && isNavigationRailVisible) navigationRailWidth else 0.dp,
                 navScrollState = navScrollState,

@@ -419,16 +419,10 @@ internal fun UnifiedMusicPlayerSheet(
                                 }
                             }.zIndex(miniZIndex),
                 ) {
-                    MiniBarSurface(miniLook.background, displayTrack.listThumbnailUrl, controlScheme, appScheme) {
-                        MiniPlayerContent(
-                            track = displayTrack,
-                            animationsEnabled = miniAnimationsEnabled,
-                            showPrevious = !isCompactWidth,
-                            lyrics = if (lyricsInMiniPlayer) rememberMiniPlayerLyrics(displayTrack.videoId) else null,
-                            look = miniLook,
-                            actions = miniActions,
-                        )
-                    }
+                    com.music.bitchord.ui.player.BitChordMiniPlayer(
+                        track = displayTrack,
+                        onExpand = { state.expand() },
+                    )
                 }
 
                 if (shouldRenderFullPlayer) {

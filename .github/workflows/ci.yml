@@ -43,10 +43,11 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Run ReChord & Core unit tests
+      - name: Run BitChord & ReChord unit tests
         run: >
           ./gradlew :app:testGithubDebugUnitTest
           --tests "io.github.aedev.flow.ui.components.musicplayer.rechord.*"
+          --tests "com.music.bitchord.ui.*"
           --stacktrace
           -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
           -Pkotlin.daemon.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1g"
@@ -78,22 +79,25 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v3.0.0-yoink-build.${{ github.run_number }}
-          name: YOINK v3.0.0 Hybrid — Flow Nightly × ReChord (Build ${{ github.run_number }})
+          tag_name: v3.1.0-yoink-build.${{ github.run_number }}
+          name: YOINK v3.1.0 Hybrid — Flow Nightly × BitChord (Build ${{ github.run_number }})
           body: |
-            Automated build of **YOINK v3.0.0** (`com.yoink.downloader`) — **Flow Nightly (`f6308f4c`) + ReChord (`v1.33.0`) Hybrid**.
+            Automated build of **YOINK v3.1.0** (`com.yoink.downloader`) — **Flow Nightly (`f6308f4c`) × BitChord (`TeamBitChord/BitChord`) / ReChord (`v1.33.0`)**.
 
-            ### Foundation (Flow Nightly `f6308f4c`)
-            - Full YouTube experience: Home, Shorts, Search, Channels, Subscriptions, Watch History, Playlists, Library, Comments, Live Chat, Chapters, Subtitles, DeArrow, ReturnYouTubeDislike, SponsorBlock, PiP, Popup Player, Gestures, Equalizer, App Lock, Sync2, Widgets, and Flow's Zero-FFmpeg Downloader.
-            - Upstream Flow auto-updater and Discord app ID disabled so Yoink identifies cleanly as `com.yoink.downloader`.
+            ### Credits & Attribution (GPL-3.0)
+            - **[Flow Tube / Flow Nightly](https://github.com/Flow-Tube/Flow)** — YouTube video foundation, InnerTube/SABR/UMP stack, downloader, Room database, and lyrics providers.
+            - **[BitChord](https://github.com/TeamBitChord/BitChord)** — Music Home, Top Picks shelf, `FadeCurve`, `BitChordIcons`, `ArtworkMeshBackdrop`, transport vectors, Now Playing layout, synchronized lyrics design, floating glass mini-player, and floating pill navigation bar.
+            - **[ReChord](https://github.com/dabestakoh/ReChord)** — Alternate player skins (Vinyl, Poster, Tape Deck, Speaker).
 
-            ### ReChord × BitChord Music Player Replacement
-            - Wired natively onto Flow's single unified `EnhancedMusicPlayerManager` + `Media3MusicService` (zero duplicate ExoPlayers!).
-            - **5 ReChord Skins + Classic Flow**: Default (Apple Music-style artwork + mesh + hardware volume/output dock), Vinyl (6 wax finishes + stationary specular sheen + drag-to-scrub pivoting tonearm), Poster (curved arc mask + rim scrubber + expressive poster synced lyrics), Tape Deck (dual spinning spools), Speaker (studio monitor driver cone), and Flow Classic.
-            - Dual-pass `ArtworkPalette`, smootherstep `ReChordBackdrop`, monotonic `ReChordLyricClock`, and persisted skin picker.
+            ### What's New in v3.1.0
+            - **New Yoink Logo** (obsidian + purple/lavender Y-play ribbon) across launcher icons, monochrome themed icons, Video Home header, and Music Home header.
+            - **Complete Yoink Rebranding**: 147 user-facing strings updated from Flow → Yoink while preserving full upstream credits, licenses, and file paths.
+            - **Authentic BitChord Music Home**: Pure-black canvas, Yoink Replay pill, live mood chips, 3:4 `Top Picks for You` portrait cards with blurred lower extensions & circular artist collages, 3-row horizontal `Recents` pager, floating glass pill mini-player, and 5-tab floating pill bottom bar (`Home`, `Explore`, `Radio`, `Library`, `Search`).
+            - **Authentic BitChord Full-Screen Player & Synced Lyrics**: Edge-to-edge hero artwork dissolving via `smootherStep` into BitChord's rotated-below-seam bilinear artwork mesh backdrop, live word-synced lyric strip, capsule scrubber (`0:00` / `-0:00`), solid `bc_player_*` transport buttons, hardware volume slider, bottom dock (Lyrics bubble, Output/Skins pill, Queue + repeat/shuffle/infinity badge), and word-by-word karaoke lyrics with distance blur, Translate/Romanize/Sync pills, and underlined provider attribution.
+            - **One Unified Playback Engine**: Single `Media3MusicService` / `EnhancedMusicPlayerManager` across everything.
 
             ### APK Downloads
-            - Recommended for modern phones: **`app-github-arm64-v8a-release.apk`**
+            - Recommended for most phones: **`app-github-arm64-v8a-release.apk`**
             - Works on all devices: **`app-github-universal-release.apk`**
           files: |
             app/build/outputs/apk/github/release/*.apk

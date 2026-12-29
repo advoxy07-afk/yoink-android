@@ -391,24 +391,65 @@ internal fun FullMusicPlayerContent(
         }
 
         if (useReChordPlayer) {
-            ReChordNowPlaying(
-                track = uiState.currentTrack ?: track,
-                uiState = uiState,
-                positionState = positionState,
-                thumbnailUrl = thumbnailUrl,
-                config = rechordConfig,
-                isExpanded = isPlayerSheetExpanded && !showLyricsSheet && !queueCoversArtwork,
-                onOpenSkinPicker = { showReChordSkinPicker = true },
-                onOpenLyrics = openLyricsSheet,
-                onOpenQueue = { queueState.open() },
-                onOpenMore = { sheets.moreOptions = true },
-                onOpenEqualizer = { sheets.audioSettings = true },
-                onOpenSleepTimer = { sheets.sleepTimer = true },
-                onOpenCast = { sheets.castPicker = true },
-                onAddToPlaylist = { sheets.save = true },
-                viewModel = viewModel,
-                modifier = pullUpQueue.coverHidesPlayer(cover),
-            )
+            val activeNowPlaying = uiState.currentTrack ?: track
+            if (rechordConfig.skin == ReChordSkin.DEFAULT) {
+                com.music.bitchord.ui.player.BitChordNowPlayingScreen(
+                    track = activeNowPlaying,
+                    uiState = uiState,
+                    positionState = positionState,
+                    isActive = isPlayerSheetExpanded && !showLyricsSheet && !queueCoversArtwork,
+                    onPlayPause = viewModel::togglePlayPause,
+                    onPrevious = viewModel::skipToPrevious,
+                    onNext = viewModel::skipToNext,
+                    onArmSeek = viewModel::armSeek,
+                    onSeekTo = viewModel::seekTo,
+                    onToggleLike = viewModel::toggleLike,
+                    onToggleShuffle = viewModel::toggleShuffle,
+                    onToggleRepeat = viewModel::toggleRepeat,
+                    onOpenQueue = { queueState.open() },
+                    onOpenMore = { sheets.moreOptions = true },
+                    onOpenOutput = { sheets.castPicker = true },
+                    onOpenEqualizer = { sheets.audioSettings = true },
+                    onOpenSkins = { showReChordSkinPicker = true },
+                    onOpenArtist = {
+                        val artistList = activeNowPlaying.artists
+                        if (artistList.isNotEmpty()) {
+                            sheets.artists = artistList
+                        } else {
+                            sheets.moreOptions = true
+                        }
+                    },
+                    onToggleTranslation = viewModel::setLyricsShowTranslation,
+                    onToggleRomanization = viewModel::setLyricsShowRomanization,
+                    onEnsureLyricsLoaded = { viewModel.ensureLyricsLoaded(activeNowPlaying) },
+                    onOpenLyricsSources = {
+                        viewModel.ensureLyricsLoaded(activeNowPlaying)
+                        viewModel.browseLyricsCandidates()
+                        showLyricsSheet = true
+                    },
+                    onAdjustOffsetMs = viewModel::adjustLyricsSyncOffset,
+                    modifier = pullUpQueue.coverHidesPlayer(cover),
+                )
+            } else {
+                ReChordNowPlaying(
+                    track = activeNowPlaying,
+                    uiState = uiState,
+                    positionState = positionState,
+                    thumbnailUrl = thumbnailUrl,
+                    config = rechordConfig,
+                    isExpanded = isPlayerSheetExpanded && !showLyricsSheet && !queueCoversArtwork,
+                    onOpenSkinPicker = { showReChordSkinPicker = true },
+                    onOpenLyrics = openLyricsSheet,
+                    onOpenQueue = { queueState.open() },
+                    onOpenMore = { sheets.moreOptions = true },
+                    onOpenEqualizer = { sheets.audioSettings = true },
+                    onOpenSleepTimer = { sheets.sleepTimer = true },
+                    onOpenCast = { sheets.castPicker = true },
+                    onAddToPlaylist = { sheets.save = true },
+                    viewModel = viewModel,
+                    modifier = pullUpQueue.coverHidesPlayer(cover),
+                )
+            }
         } else {
             FullPlayerLayouts(
                 layout = layout,

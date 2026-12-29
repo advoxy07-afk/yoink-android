@@ -71,6 +71,17 @@ internal fun NavGraphBuilder.musicRoutes(
                     navController.navigate("moodsAndGenres")
                 }
             },
+            onStartRadio = { track ->
+                musicPlayerViewModel.startRadio(track)
+                onMusicStarted()
+            },
+            onOpenSettings = {
+                navController.navigate("settings")
+            },
+            onBackToVideos = {
+                currentRoute.value = FlowTab.Home.route
+                navController.navigateToTab(FlowTab.Home, defaultStartRoute)
+            },
         )
     }
 
