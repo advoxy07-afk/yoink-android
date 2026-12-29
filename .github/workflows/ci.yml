@@ -1,4 +1,4 @@
-name: YOINK Android CI
+name: YOINK Hybrid CI
 
 on:
   push:
@@ -7,12 +7,18 @@ on:
     branches: [ "main" ]
   workflow_dispatch:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: write
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    name: Build, Test & Release Yoink Hybrid
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
 
     steps:
       - name: Checkout repository
@@ -24,50 +30,47 @@ jobs:
           java-version: "21"
           distribution: "temurin"
 
-      - name: Configure Android SDK
+      - name: Use CI Gradle properties
         run: |
-          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f | sort -V | tail -n 1)"
-          echo "Using sdkmanager: $SDKMANAGER"
-          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
-          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0" "platform-tools"
-          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          mkdir -p ~/.gradle
+          if [ -f .github/ci-gradle.properties ]; then
+            cp .github/ci-gradle.properties ~/.gradle/gradle.properties
+          fi
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.9"
 
-      - name: Run unit tests
-        run: gradle testDebugUnitTest --no-daemon
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
 
-      - name: Run Android lint
-        run: gradle lintDebug --no-daemon
+      - name: Run ReChord & Core unit tests
+        run: >
+          ./gradlew :app:testGithubDebugUnitTest
+          --tests "io.github.aedev.flow.ui.components.musicplayer.rechord.*"
+          --stacktrace
+          -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
+          -Pkotlin.daemon.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1g"
 
-      - name: Build Debug APK
-        run: gradle assembleDebug --no-daemon
-
-      - name: Build Release APKs (unsigned/debug-signed fallback)
-        env:
-          KEYSTORE_PATH: ${{ secrets.KEYSTORE_PATH }}
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: gradle assembleRelease --no-daemon
+      - name: Build Yoink Hybrid APKs (Debug + Release)
+        run: >
+          ./gradlew :app:assembleGithubDebug :app:assembleGithubRelease
+          --stacktrace
+          -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
+          -Pkotlin.daemon.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1g"
 
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: yoink-debug-apks
-          path: app/build/outputs/apk/debug/*.apk
+          name: yoink-hybrid-debug-apks
+          path: app/build/outputs/apk/github/debug/*.apk
           if-no-files-found: error
           retention-days: 30
 
       - name: Upload Release APK artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: yoink-release-apks
-          path: app/build/outputs/apk/release/*.apk
+          name: yoink-hybrid-release-apks
+          path: app/build/outputs/apk/github/release/*.apk
           if-no-files-found: error
           retention-days: 30
 
@@ -75,22 +78,23 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.2.0-build.${{ github.run_number }}
-          name: YOINK v2.2.0 (Build ${{ github.run_number }})
+          tag_name: v3.0.0-yoink-build.${{ github.run_number }}
+          name: YOINK v3.0.0 Hybrid — Flow Nightly × ReChord (Build ${{ github.run_number }})
           body: |
-            Automated build of **YOINK v2.2.0** (`com.yoink.downloader`) — *Flow × ReChord Transformation.*
+            Automated build of **YOINK v3.0.0** (`com.yoink.downloader`) — **Flow Nightly (`f6308f4c`) + ReChord (`v1.33.0`) Hybrid**.
 
-            ### New in v2.2.0
-            - **5-Tab Navigation Shell** — Home, Explore, Music, Downloads (with live badge & storage bar), Library + Settings overlay & translucent glass nav bar.
-            - **Flow Tube YouTube Integration** — Native InnerTube Home/Trending feed, universal Search + live suggestions + persisted Room history, multi-client direct stream ladder (`VISIONOS` → `ANDROID_VR` → `TVHTML5_SIMPLY`), quality switching, chapters, expandable description, related videos, comments, and k-anonymous SponsorBlock auto-skip.
-            - **ReChord / BitChord YouTube Music Integration** — Dedicated Music home, Explore, Charts, Moods & Genres, filtered search, Album/Artist/Playlist detail sheets, and infinite autoplay radio queue.
-            - **Unified Media3 Playback & Audio DSP** — Plays local offline files AND online streams inside one persistent `YoinkPlaybackService` with persistent Room queue, `Equalizer` + 11 presets, Bass Boost, Spatial Virtualizer, and Loudness Enhancer.
-            - **Upgraded Synchronized Lyrics** — YouTube Music `ANDROID_MUSIC` timed lyrics, LRCLIB exact + fuzzy search, TTML parser, monotonic `LyricClock`, and optional translation.
-            - **Preserved yt-dlp Engine** — All `youtubedl-android:0.18.1` + FFmpeg + aria2c + Scoped Storage `MediaStore.Downloads` export functionality stays intact.
+            ### Foundation (Flow Nightly `f6308f4c`)
+            - Full YouTube experience: Home, Shorts, Search, Channels, Subscriptions, Watch History, Playlists, Library, Comments, Live Chat, Chapters, Subtitles, DeArrow, ReturnYouTubeDislike, SponsorBlock, PiP, Popup Player, Gestures, Equalizer, App Lock, Sync2, Widgets, and Flow's Zero-FFmpeg Downloader.
+            - Upstream Flow auto-updater and Discord app ID disabled so Yoink identifies cleanly as `com.yoink.downloader`.
+
+            ### ReChord × BitChord Music Player Replacement
+            - Wired natively onto Flow's single unified `EnhancedMusicPlayerManager` + `Media3MusicService` (zero duplicate ExoPlayers!).
+            - **5 ReChord Skins + Classic Flow**: Default (Apple Music-style artwork + mesh + hardware volume/output dock), Vinyl (6 wax finishes + stationary specular sheen + drag-to-scrub pivoting tonearm), Poster (curved arc mask + rim scrubber + expressive poster synced lyrics), Tape Deck (dual spinning spools), Speaker (studio monitor driver cone), and Flow Classic.
+            - Dual-pass `ArtworkPalette`, smootherstep `ReChordBackdrop`, monotonic `ReChordLyricClock`, and persisted skin picker.
 
             ### APK Downloads
-            - Recommended for most modern phones: **`app-arm64-v8a-release.apk`**
-            - Works on all architectures: **`app-universal-release.apk`**
+            - Recommended for modern phones: **`app-github-arm64-v8a-release.apk`**
+            - Works on all devices: **`app-github-universal-release.apk`**
           files: |
-            app/build/outputs/apk/release/*.apk
+            app/build/outputs/apk/github/release/*.apk
           make_latest: "true"

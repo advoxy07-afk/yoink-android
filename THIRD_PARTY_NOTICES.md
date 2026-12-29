@@ -1,35 +1,19 @@
 # Third-Party Notices
 
-YOINK (`com.yoink.downloader`) is licensed under the GNU General Public License v3.0 (`LICENSE`).
+**Yoink** (`com.yoink.downloader`) is licensed under the **GNU General Public License v3.0** (`License`).
 
-## Reference & Engine Acknowledgements
+## Upstream Foundations & Attributions
 
-- **Flow Tube** — https://github.com/Flow-Tube/Flow (GPL-3.0, © 2025–2026 A-EDev)
-  Architectural & implementation inspiration for InnerTube video browsing, multi-client direct stream extraction ladder (`VISIONOS` / `ANDROID_VR` / `TVHTML5`), SponsorBlock hash-prefix skipping, chapter markers, video watch UX, and gesture controls.
-- **ReChord** — https://github.com/dabestakoh/ReChord (GPL-3.0)
-  Architectural & visual inspiration for the Now Playing skins (**Default**, **Vinyl**, **Poster**, **Tape Deck**), smootherstep mesh gradient backdrop, dual-pass palette extraction, stationary groove sheen & drag-to-scrub tonearm, curved poster seek arc, expressive poster typography, frame-driven `LyricClock`, YouTube Music `WEB_REMIX`/`ANDROID_MUSIC` integration, and audio enhancement architecture.
-- **BitChord** — https://github.com/kushagrasinghx/BitChord (GPL-3.0) & **Mochy Music** — https://github.com/realidkroo/Mochy-Music (GPL-3.0)
-  Upstream open-source foundations credited by ReChord for YouTube Music integration, Vinyl, and Poster player concepts.
-- **Seal** — https://github.com/junkfood02/Seal (GPL-3.0)
-  Architectural benchmark for on-device `youtubedl-android` integration, foreground service lifecycle, and Android packaging (`useLegacyPackaging = true` / `extractNativeLibs="true"`).
-- **Syne** & **Space Grotesk** — Google Fonts (SIL Open Font License 1.1)
-  Bundled open-source display & UI typefaces.
-- **youtubedl-android** — `io.github.junkfood02.youtubedl-android:0.18.1` (GPL-3.0)
-  Android wrapper bundling CPython, QuickJS (`libqjs.so`, MIT), `yt-dlp`, `FFmpeg 7.1.1`, and `aria2c`.
-- **yt-dlp** — https://github.com/yt-dlp/yt-dlp (Unlicense)
-- **FFmpeg** — https://ffmpeg.org/ (LGPL/GPL)
-- **aria2** — https://aria2.github.io/ (GPL-2.0)
-- **LRCLIB** — https://lrclib.net/
-  Optional public synchronized lyrics API queried only when enabled by the user.
+- **Flow Tube (`Flow` Nightly `f6308f4c`)** — https://github.com/Flow-Tube/Flow (GPL-3.0, © 2025–2026 A-EDev)
+  Core application foundation: YouTube browsing, InnerTube/SABR/UMP stack, QuackJS cipher solving, BotGuard PoToken, video player, Shorts, Channels, Subscriptions, History, Library, Playlists, SponsorBlock, DeArrow, RYD, Equalizer, Widgets, Sync2, App Lock, and zero-FFmpeg `Mp4Remuxer`/`Mp4TagWriter` downloader.
+- **ReChord (`v1.33.0`)** — https://github.com/dabestakoh/ReChord (GPL-3.0)
+  Music player visual identity and architecture: Default, Vinyl (grooved wax + stationary anisotropic sheen + drag-to-scrub pivoting tonearm), Poster (sweeping arc mask + curved rim scrubber + expressive poster lyrics typography), Tape Deck, Speaker skins, dual-pass `ArtworkPalette`, `ArtworkMeshBackdrop` + `MeshGradient`, and monotonic `LyricClock`.
+- **BitChord** — https://github.com/TeamBitChord/BitChord (GPL-3.0)
+  Upstream foundation credited by ReChord.
+- **Mochy Music** — https://github.com/realidkroo/Mochy-Music (GPL-3.0) & **Auris** — https://github.com/OreoMuncher45/Auris (GPL-3.0)
+  Upstream design inspirations credited by ReChord.
+- **Metrolist** — https://github.com/MetrolistGroup/Metrolist (GPL-3.0) & **PipePipe** — upstream attributions retained from Flow.
 - **SponsorBlock** — https://sponsor.ajay.app/ (CC BY-NC-SA 4.0)
-  Optional crowd-sourced sponsor segment skipping via k-anonymous SHA-256 hash-prefix API.
+- **LRCLIB** — https://lrclib.net/
 
-## Android & Kotlin Libraries
-
-- AndroidX Media3 (`exoplayer`, `session`, `ui`, `common`) `1.5.1` (Apache-2.0)
-- AndroidX Palette `1.0.0` (Apache-2.0)
-- AndroidX Core, SplashScreen, Activity Compose, Lifecycle, Navigation Compose, DataStore, Room, DocumentFile (Apache-2.0)
-- Jetpack Compose & Material 3 (Apache-2.0)
-- Kotlin Coroutines & Kotlinx Serialization (Apache-2.0)
-- Coil Compose (Apache-2.0)
-- JUnit 4 (EPL-1.0)
+All original copyright notices, licenses, and source attributions are preserved. Yoink disables Flow's upstream auto-updater and Flow-specific Discord application ID so it identifies honestly as Yoink (`com.yoink.downloader`).
