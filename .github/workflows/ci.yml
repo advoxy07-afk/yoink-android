@@ -25,10 +25,10 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           java-version: "21"
           distribution: "temurin"
@@ -41,7 +41,7 @@ jobs:
           fi
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
@@ -76,10 +76,10 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           java-version: "21"
           distribution: "temurin"
@@ -92,7 +92,7 @@ jobs:
           fi
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
@@ -105,7 +105,7 @@ jobs:
           -Pkotlin.daemon.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g"
 
       - name: Upload ${{ matrix.flavor }} Debug APK artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: yoink-hybrid-${{ matrix.flavor }}-debug-apks
           path: app/build/outputs/apk/${{ matrix.flavor }}/debug/*.apk
@@ -125,7 +125,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Decode release keystore (if configured)
         id: signing
@@ -142,7 +142,7 @@ jobs:
 
       - name: Set up JDK 21
         if: steps.signing.outputs.has_keystore == 'true'
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           java-version: "21"
           distribution: "temurin"
@@ -157,7 +157,7 @@ jobs:
 
       - name: Set up Gradle
         if: steps.signing.outputs.has_keystore == 'true'
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
 
       - name: Build Signed Release APKs (github)
         if: steps.signing.outputs.has_keystore == 'true'
@@ -187,7 +187,7 @@ jobs:
 
       - name: Upload Release APK artifacts
         if: steps.signing.outputs.has_keystore == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: yoink-hybrid-release-apks
           path: app/build/outputs/apk/github/release/*.apk
@@ -206,21 +206,21 @@ jobs:
     steps:
       - name: Download signed release APKs
         if: needs.build-release.outputs.has_keystore == 'true'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: yoink-hybrid-release-apks
           path: release-apks
 
       - name: Download github debug APKs (when release keystore not configured)
         if: needs.build-release.outputs.has_keystore != 'true'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: yoink-hybrid-github-debug-apks
           path: release-apks
 
       - name: Publish Signed GitHub Release
         if: needs.build-release.outputs.has_keystore == 'true'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: v3.3.0-yoink-build.${{ github.run_number }}
           name: YOINK v3.3.0 Hybrid (Build ${{ github.run_number }})
@@ -230,7 +230,7 @@ jobs:
 
       - name: Publish Debug-Signed Preview Release
         if: needs.build-release.outputs.has_keystore != 'true'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: v3.3.0-yoink-debug-build.${{ github.run_number }}
           name: YOINK v3.3.0 Hybrid Preview — Debug Signed (Build ${{ github.run_number }})
