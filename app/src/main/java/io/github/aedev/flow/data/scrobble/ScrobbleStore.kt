@@ -89,7 +89,7 @@ class ScrobbleStore
                         ownKeyEnabled = preferences[ownKeyEnabledKey] ?: false,
                         ownKeys =
                             AudioscrobblerKeys(
-                                apiKey = preferences[ownApiKeyKey].orEmpty(),
+                                apiKey = KeystoreSecretBox.open(preferences[ownApiKeyKey]),
                                 secret = KeystoreSecretBox.open(preferences[ownSecretKey]),
                             ),
                         nowPlaying = preferences[nowPlayingKey] ?: true,
@@ -126,11 +126,12 @@ class ScrobbleStore
             enabled: Boolean,
             keys: AudioscrobblerKeys,
         ) {
-            val sealed = withContext(Dispatchers.IO) { KeystoreSecretBox.seal(keys.secret.trim()) }
+            val sealedApiKey = withContext(Dispatchers.IO) { KeystoreSecretBox.seal(keys.apiKey.trim()) }
+            val sealedSecret = withContext(Dispatchers.IO) { KeystoreSecretBox.seal(keys.secret.trim()) }
             context.scrobbleDataStore.edit { preferences ->
                 preferences[ownKeyEnabledKey] = enabled
-                preferences[ownApiKeyKey] = keys.apiKey.trim()
-                preferences[ownSecretKey] = sealed
+                preferences[ownApiKeyKey] = sealedApiKey
+                preferences[ownSecretKey] = sealedSecret
                 preferences.remove(lastFmUnavailableAtKey)
             }
         }

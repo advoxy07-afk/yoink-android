@@ -65,9 +65,20 @@ android {
 
         buildConfigField("int", "NIGHTLY_RUN", "0")
         buildConfigField("String", "APP_LANGUAGE_TAGS", "\"${(listOf("en") + translatedLocaleTags()).joinToString(",")}\"")
-        // Last.fm keys come from the CI secrets; builds without them ask the viewer for their own key.
-        buildConfigField("String", "LASTFM_API_KEY", "\"${secretValue("lastfmApiKey", "lastfm.apiKey", "LASTFM_API_KEY")}\"")
-        buildConfigField("String", "LASTFM_API_SECRET", "\"${secretValue("lastfmApiSecret", "lastfm.apiSecret", "LASTFM_API_SECRET")}\"")
+        // Never embed private Last.fm secrets into distributed binaries unless explicitly opted in
+        // for a private personal build via `-Pyoink.bundleLastFmKeys=true`. Users enter their own key in Settings.
+        val bundleLastFm =
+            (project.findProperty("yoink.bundleLastFmKeys") as? String)?.toBooleanStrictOrNull() == true
+        buildConfigField(
+            "String",
+            "LASTFM_API_KEY",
+            "\"${if (bundleLastFm) secretValue("lastfmApiKey", "lastfm.apiKey", "LASTFM_API_KEY") else ""}\"",
+        )
+        buildConfigField(
+            "String",
+            "LASTFM_API_SECRET",
+            "\"${if (bundleLastFm) secretValue("lastfmApiSecret", "lastfm.apiSecret", "LASTFM_API_SECRET") else ""}\"",
+        )
 
         testInstrumentationRunner = "io.github.aedev.flow.HiltTestRunner"
         vectorDrawables {
@@ -165,19 +176,39 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
-            // Use release signing if configured, otherwise fallback to debug
+            // Fail closed on production release builds: never silently fall back to debug signing.
+            val allowDebugSigning =
+                (project.findProperty("yoink.allowDebugSigning") as? String)?.toBooleanStrictOrNull() == true ||
+                    System.getenv("ALLOW_DEBUG_SIGNING")?.toBooleanStrictOrNull() == true
             val releaseKeystore =
                 try {
                     signingConfigs.getByName("release").storeFile
-                } catch (e: Exception) {
+                } catch (_: Exception) {
                     null
                 }
             if (releaseKeystore?.exists() == true) {
                 signingConfig = signingConfigs.getByName("release")
                 println("Using RELEASE signing config with keystore: ${releaseKeystore.absolutePath}")
-            } else {
+            } else if (allowDebugSigning) {
                 signingConfig = signingConfigs.getByName("debug")
-                println("WARNING: Release keystore not found. Signing release APK with debug keystore for installability.")
+                println("WARNING: yoink.allowDebugSigning=true — signing release APK with debug keystore (non-production only).")
+            } else {
+                signingConfig = null
+                gradle.taskGraph.whenReady {
+                    val buildingRelease =
+                        allTasks.any { task ->
+                            task.project == project &&
+                                (task.name.startsWith("assemble") || task.name.startsWith("bundle") || task.name.startsWith("package")) &&
+                                task.name.contains("Release")
+                        }
+                    if (buildingRelease) {
+                        throw GradleException(
+                            "Release signing keystore not found at ${releaseKeystore?.absolutePath ?: "release.keystore"}. " +
+                                "Provide release.keystore with STORE_PASSWORD, KEY_ALIAS, and KEY_PASSWORD (see docs/RELEASE_SIGNING.md), " +
+                                "or pass -Pyoink.allowDebugSigning=true for non-production smoke builds only.",
+                        )
+                    }
+                }
             }
         }
         // Nightly: release-level performance under its own app id. It must come after release,
@@ -191,7 +222,15 @@ android {
             matchingFallbacks += "release"
             buildConfigField("String", "UPDATE_CHANNEL", "\"nightly\"")
             val nightlyKey = signingConfigs.getByName("nightly")
-            signingConfig = if (nightlyKey.storeFile?.exists() == true) nightlyKey else signingConfigs.getByName("debug")
+            val allowDebugNightly =
+                (project.findProperty("yoink.allowDebugSigning") as? String)?.toBooleanStrictOrNull() == true ||
+                    System.getenv("ALLOW_DEBUG_SIGNING")?.toBooleanStrictOrNull() == true
+            signingConfig =
+                when {
+                    nightlyKey.storeFile?.exists() == true -> nightlyKey
+                    allowDebugNightly -> signingConfigs.getByName("debug")
+                    else -> null
+                }
         }
     }
 

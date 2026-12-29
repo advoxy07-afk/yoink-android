@@ -470,10 +470,32 @@ class Media3MusicService : MediaLibraryService() {
 
     private fun applyLoudnessGain() {
         if (!::player.isInitialized) return
-        val mediaId =
-            player.currentMediaItem
-                ?.mediaId
-                ?.takeIf { loudnessNormalizationEnabled && !LocalMediaIds.isLocal(it) }
+        val currentItem = player.currentMediaItem
+        val rawMediaId = currentItem?.mediaId
+        val isExternalOrLocal =
+            rawMediaId != null && (LocalMediaIds.isLocal(rawMediaId) || io.github.aedev.flow.data.sources.SourceMediaIds.isExternal(rawMediaId))
+        if (isExternalOrLocal) {
+            val rgStore = io.github.aedev.flow.player.audio.fidelity.ReplayGainStore
+            rgStore.ensureLoaded(this)
+            val rgMode = rgStore.mode.value
+            val rgGain =
+                if (rgMode != io.github.aedev.flow.player.audio.fidelity.ReplayGainMode.OFF) {
+                    val headerTags =
+                        currentItem.localConfiguration?.uri?.takeIf { it.scheme == "file" }?.path
+                            ?.let { io.github.aedev.flow.player.audio.fidelity.ReplayGainCalculator.parseFlacFileHeader(java.io.File(it)) }
+                            ?: io.github.aedev.flow.player.audio.fidelity.ReplayGainTags()
+                    io.github.aedev.flow.player.audio.fidelity.ReplayGainCalculator.computeGainDb(headerTags, rgMode, rgStore.preampDb.value)
+                } else {
+                    null
+                }
+            rgStore.publishActiveGainDb(rgGain)
+            player.volume =
+                io.github.aedev.flow.player.audio.fidelity.ReplayGainCalculator.dbToLinear(rgGain) *
+                (crossfader?.sessionScale ?: 1f) * (pauseFade?.scale ?: 1f)
+            return
+        }
+        io.github.aedev.flow.player.audio.fidelity.ReplayGainStore.publishActiveGainDb(null)
+        val mediaId = rawMediaId?.takeIf { loudnessNormalizationEnabled }
         val gainDb = mediaId?.let { MusicPlayerUtils.cachedLoudnessGainDb(it) ?: downloadUtil.knownSavedLoudnessGainDb(it) }
         player.volume = LoudnessGain.volume(gainDb) * (crossfader?.sessionScale ?: 1f) * (pauseFade?.scale ?: 1f)
         // The crossfade calls this on every volume step, so each song is looked up once.

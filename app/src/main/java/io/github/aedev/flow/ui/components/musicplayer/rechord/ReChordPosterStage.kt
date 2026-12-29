@@ -77,9 +77,10 @@ fun ReChordPosterArtworkArc(
     accentColor: Color,
     onSeekFraction: (Float) -> Unit,
     modifier: Modifier = Modifier,
+    arcHeight: ReChordPosterArcHeight = ReChordPosterArcHeight.BALANCED,
 ) {
-    val leftY = 0.95f
-    val rightY = 0.70f
+    val leftY = arcHeight.leftYFraction
+    val rightY = arcHeight.rightYFraction
 
     Box(modifier = modifier.fillMaxWidth()) {
         AsyncImage(
@@ -168,7 +169,9 @@ fun ReChordPosterLyricBanner(
     lyricLine: String,
     accentColor: Color,
     modifier: Modifier = Modifier,
+    lyricScale: Float = 1.0f,
 ) {
+    val clampedScale = lyricScale.coerceIn(0.85f, 1.35f)
     Box(
         modifier = modifier.fillMaxWidth().padding(horizontal = 24.dp),
         contentAlignment = Alignment.CenterStart,
@@ -187,7 +190,7 @@ fun ReChordPosterLyricBanner(
                         val scale = scales.getOrElse(idx) { 1f }
                         withStyle(
                             SpanStyle(
-                                fontSize = (22f * scale).sp,
+                                fontSize = (22f * scale * clampedScale).sp,
                                 fontWeight = if (scale > 1.1f) FontWeight.Black else FontWeight.Bold,
                                 color = if (scale > 1.1f) accentColor else Color.White.copy(alpha = 0.94f),
                             ),

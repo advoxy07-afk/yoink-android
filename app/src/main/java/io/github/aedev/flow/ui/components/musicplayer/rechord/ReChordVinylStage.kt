@@ -48,8 +48,6 @@ import kotlin.math.atan2
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-private const val SPIN_DEG_PER_SEC = 28f
-
 @Composable
 fun ReChordVinylStage(
     artworkUrl: String?,
@@ -59,18 +57,21 @@ fun ReChordVinylStage(
     progress: Float,
     onSeekFraction: (Float) -> Unit,
     modifier: Modifier = Modifier,
+    rpm: ReChordVinylRpm = ReChordVinylRpm.RPM_33,
+    sheenEnabled: Boolean = true,
+    tonearmAutoLift: Boolean = true,
 ) {
     var discAngle by remember { mutableFloatStateOf(0f) }
     var isScrubbing by remember { mutableStateOf(false) }
 
-    LaunchedEffect(isPlaying, isScrubbing) {
+    LaunchedEffect(isPlaying, isScrubbing, rpm) {
         if (!isPlaying || isScrubbing) return@LaunchedEffect
         var lastNanos = 0L
         while (true) {
             withInfiniteAnimationFrameNanos { nanos ->
                 if (lastNanos != 0L) {
                     val dt = (nanos - lastNanos) / 1_000_000_000f
-                    discAngle = (discAngle + dt * SPIN_DEG_PER_SEC) % 360f
+                    discAngle = (discAngle + dt * rpm.degPerSec) % 360f
                 }
                 lastNanos = nanos
             }
@@ -78,7 +79,7 @@ fun ReChordVinylStage(
     }
 
     val armActive by animateFloatAsState(
-        targetValue = if (isPlaying && !isScrubbing) 1f else 0f,
+        targetValue = if (!tonearmAutoLift || (isPlaying && !isScrubbing)) 1f else 0f,
         animationSpec = spring(dampingRatio = 0.78f, stiffness = 125f),
         label = "rcTonearm",
     )
@@ -158,23 +159,25 @@ fun ReChordVinylStage(
             drawCircle(color = vinylBase, radius = radius, center = center)
 
             // Stationary anisotropic specular sheen lobes (real turntable lighting doesn't spin with wax).
-            drawCircle(
-                brush =
-                    Brush.sweepGradient(
-                        0.00f to Color.Transparent,
-                        0.10f to vinylHighlight.copy(alpha = 0.36f),
-                        0.20f to Color.Transparent,
-                        0.34f to Color.Black.copy(alpha = 0.24f),
-                        0.48f to Color.Transparent,
-                        0.62f to vinylHighlight.copy(alpha = 0.42f),
-                        0.72f to Color.Transparent,
-                        0.84f to vinylHighlight.copy(alpha = 0.20f),
-                        1.00f to Color.Transparent,
-                        center = center,
-                    ),
-                radius = radius * 0.985f,
-                center = center,
-            )
+            if (sheenEnabled) {
+                drawCircle(
+                    brush =
+                        Brush.sweepGradient(
+                            0.00f to Color.Transparent,
+                            0.10f to vinylHighlight.copy(alpha = 0.36f),
+                            0.20f to Color.Transparent,
+                            0.34f to Color.Black.copy(alpha = 0.24f),
+                            0.48f to Color.Transparent,
+                            0.62f to vinylHighlight.copy(alpha = 0.42f),
+                            0.72f to Color.Transparent,
+                            0.84f to vinylHighlight.copy(alpha = 0.20f),
+                            1.00f to Color.Transparent,
+                            center = center,
+                        ),
+                    radius = radius * 0.985f,
+                    center = center,
+                )
+            }
 
             // Machined track-band modulation & concentric dead-band rings
             val grooveCount = 30

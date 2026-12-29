@@ -175,6 +175,42 @@ class DownloadUtil
 
         private fun resolveStream(dataSpec: DataSpec): DataSpec {
             val mediaId = dataSpec.key ?: error("No media id (key) in dataSpec")
+
+            // Direct external track from Addon / Qobuz / Jellyfin / WebDAV / JioSaavn.
+            if (io.github.aedev.flow.data.sources.SourceMediaIds.isExternal(mediaId)) {
+                val resolved =
+                    runBlocking(Dispatchers.IO) {
+                        io.github.aedev.flow.data.sources.SourceResolver.getInstance(context).resolveByMediaId(mediaId)
+                    }.getOrThrow()
+                return buildExternalDataSpec(dataSpec, resolved)
+            }
+
+            // Optional upgrade: if user has enabled an external source ranked above YouTube Music,
+            // try matching the currently playing MusicTrack first (with clean fallback to YouTube Music).
+            val sourceResolver = io.github.aedev.flow.data.sources.SourceResolver.getInstance(context)
+            if (sourceResolver.hasEnabledExternalSources()) {
+                val meta = io.github.aedev.flow.player.EnhancedMusicPlayerManager.currentTrack.value?.takeIf { it.videoId == mediaId }
+                if (meta != null && meta.title.isNotBlank()) {
+                    val upgraded =
+                        runCatching {
+                            runBlocking(Dispatchers.IO) {
+                                kotlinx.coroutines.withTimeoutOrNull(4_500L) {
+                                    sourceResolver.resolveBestExternalStream(
+                                        title = meta.title,
+                                        artist = meta.artist,
+                                        expectedDurationSec = meta.duration,
+                                    )
+                                }
+                            }
+                        }.getOrNull()
+                    if (upgraded != null) {
+                        Log.d(TAG, "[Player] Upgraded $mediaId via ${upgraded.sourceName} (${upgraded.qualityTier.label})")
+                        return buildExternalDataSpec(dataSpec, upgraded)
+                    }
+                }
+            }
+            sourceResolver.clearActiveSource()
+
             songUrlCache[mediaId]?.takeIf(::isReusable)?.let { song ->
                 val routed = streamHosts.route(song.url)
                 if (routed != null) {
@@ -214,6 +250,24 @@ class DownloadUtil
             return buildPlaybackDataSpec(dataSpec, streamHosts.route(streamUrl) ?: streamUrl, userAgent)
         }
 
+        private fun buildExternalDataSpec(
+            dataSpec: DataSpec,
+            stream: io.github.aedev.flow.data.sources.ResolvedSourceStream,
+        ): DataSpec {
+            val requestLength =
+                when {
+                    dataSpec.length > 0 -> dataSpec.length
+                    dataSpec.length == C.LENGTH_UNSET.toLong() -> CHUNK_LENGTH
+                    else -> CHUNK_LENGTH
+                }
+            return dataSpec
+                .buildUpon()
+                .setUri(stream.url.toUri())
+                .setHttpRequestHeaders(stream.httpHeaders + ("User-Agent" to "Yoink/3.3 (Android)"))
+                .setLength(requestLength)
+                .build()
+        }
+
         private fun cachedSong(mediaId: String): CachedSongRecord? =
             musicCache
                 .takeIf { it.getCachedSpans(mediaId).isNotEmpty() }
@@ -236,6 +290,10 @@ class DownloadUtil
             mediaId: String,
             url: String,
         ) {
+            if (io.github.aedev.flow.data.sources.SourceMediaIds.isExternal(mediaId)) {
+                Log.w(TAG, "[Player] External source refused stream for $mediaId")
+                return
+            }
             val kind = ClientGateTracker.reportDenied(url)
             if (kind == StreamDenialKind.TOKEN_REJECTED) WebPoTokenSession.reportTokenRejected()
             songUrlCache.remove(mediaId)

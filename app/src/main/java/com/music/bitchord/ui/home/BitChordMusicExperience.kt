@@ -106,6 +106,7 @@ import io.github.aedev.flow.innertube.pages.HomePage
 import io.github.aedev.flow.innertube.pages.MoodAndGenres
 import io.github.aedev.flow.ui.screens.music.MusicHomeChipStatus
 import io.github.aedev.flow.ui.screens.music.MusicUiState
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 enum class BitChordMusicTab(val label: String) {
@@ -1415,6 +1416,25 @@ private fun BitChordLibraryTab(
                 ) {
                     onAllPlaylistsClick()
                 }
+                var showSourcesDialog by remember { mutableStateOf(false) }
+                BitChordLibraryRow(
+                    Icons.Rounded.Settings,
+                    "Music Sources & Plugins",
+                    "HTTP addons · JioSaavn · Priority",
+                    BitChordTokens.YoinkLavender,
+                ) {
+                    showSourcesDialog = true
+                }
+                if (showSourcesDialog) {
+                    androidx.compose.ui.window.Dialog(
+                        onDismissRequest = { showSourcesDialog = false },
+                        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+                    ) {
+                        io.github.aedev.flow.ui.screens.settings.sources.SourcesScreen(
+                            onBack = { showSourcesDialog = false },
+                        )
+                    }
+                }
             }
         }
         if (ownPlaylists.isNotEmpty()) {
@@ -1522,6 +1542,100 @@ private fun BitChordSearchTab(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(Icons.Rounded.Mic, contentDescription = "Recognize song", tint = BitChordTokens.YoinkLavender, modifier = Modifier.size(21.dp))
+                }
+            }
+        }
+        item {
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            val scope = androidx.compose.runtime.rememberCoroutineScope()
+            val resolver = remember(ctx) { io.github.aedev.flow.data.sources.SourceResolver.getInstance(ctx) }
+            val hasExternal = remember(ctx) { resolver.hasEnabledExternalSources() }
+            var extQuery by remember { mutableStateOf("") }
+            var extLoading by remember { mutableStateOf(false) }
+            var extResults by remember { mutableStateOf<List<io.github.aedev.flow.data.sources.SourceSearchResult>>(emptyList()) }
+
+            if (hasExternal) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = PageGutter).padding(bottom = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = "PLUGINS & REMOTE SOURCES",
+                        color = Color.White.copy(alpha = 0.56f),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        androidx.compose.material3.OutlinedTextField(
+                            value = extQuery,
+                            onValueChange = { extQuery = it },
+                            placeholder = { Text("Search Addons, Qobuz, Jellyfin, WebDAV…", fontSize = 13.sp) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                        androidx.compose.material3.Button(
+                            enabled = extQuery.isNotBlank() && !extLoading,
+                            onClick = {
+                                extLoading = true
+                                scope.launch {
+                                    extResults = resolver.searchExternalSources(extQuery.trim())
+                                    extLoading = false
+                                }
+                            },
+                        ) {
+                            Text(if (extLoading) "…" else "Go")
+                        }
+                    }
+                    extResults.take(12).forEach { hit ->
+                        val asTrack =
+                            MusicTrack(
+                                videoId = hit.mediaId,
+                                title = hit.title,
+                                artist = hit.artist.ifBlank { hit.sourceName },
+                                album = hit.album,
+                                thumbnailUrl = hit.artworkUrl,
+                                duration = hit.durationSec,
+                            )
+                        Row(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(Color(0xFF1A1A22))
+                                    .clickable {
+                                        val queue =
+                                            extResults.map { r ->
+                                                MusicTrack(
+                                                    videoId = r.mediaId,
+                                                    title = r.title,
+                                                    artist = r.artist.ifBlank { r.sourceName },
+                                                    album = r.album,
+                                                    thumbnailUrl = r.artworkUrl,
+                                                    duration = r.durationSec,
+                                                )
+                                            }
+                                        onSongClick(asTrack, queue, hit.sourceName)
+                                    }.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(hit.title, color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("${hit.artist.ifBlank { "Unknown" }} · ${hit.sourceName}", color = Color.White.copy(alpha = 0.62f), fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            Text(
+                                text = hit.advertisedQuality.label,
+                                color = if (hit.advertisedQuality.isLossless) Color(0xFF94E2D5) else BitChordTokens.YoinkLavender,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
                 }
             }
         }

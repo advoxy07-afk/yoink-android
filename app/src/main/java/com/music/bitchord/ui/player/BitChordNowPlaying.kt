@@ -58,6 +58,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -88,6 +89,8 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.media3.common.Player
+import androidx.media3.common.Tracks
 import coil3.compose.AsyncImage
 import com.music.bitchord.ui.graphics.FADE_CURVE_STOPS
 import com.music.bitchord.ui.graphics.smootherStep
@@ -95,7 +98,12 @@ import com.music.bitchord.ui.icons.BitChordIcons
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.lyrics.LyricsEntry
 import io.github.aedev.flow.data.music.model.MusicTrack
+import io.github.aedev.flow.data.sources.SourceResolver
+import io.github.aedev.flow.player.EnhancedMusicPlayerManager
 import io.github.aedev.flow.player.RepeatMode
+import io.github.aedev.flow.player.audio.fidelity.AudioFidelityEvaluator
+import io.github.aedev.flow.player.audio.fidelity.AudioFidelityReport
+import io.github.aedev.flow.service.MusicOffloadState
 import io.github.aedev.flow.ui.components.musicplayer.rechord.ReChordLyricClock
 import io.github.aedev.flow.ui.components.musicplayer.rechord.ReChordPrefs
 import io.github.aedev.flow.ui.components.musicplayer.rechord.ReChordSkin
@@ -156,10 +164,68 @@ fun BitChordNowPlayingScreen(
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     var showLyrics by rememberSaveable { mutableStateOf(false) }
+    var showQualityDialog by rememberSaveable { mutableStateOf(false) }
 
     val activeTrack = uiState.currentTrack ?: track
     val artUrl = activeTrack.highResThumbnailUrl
     val mesh = rememberBitChordArtworkMesh(artUrl)
+
+    // Live Media3 audio format & honest signal-path inspection
+    val livePlayer by EnhancedMusicPlayerManager.playerInstance.collectAsState()
+    val resolvedSource by remember(context) { SourceResolver.getInstance(context).lastResolved }.collectAsState()
+    var trackFormatTick by remember { mutableIntStateOf(0) }
+    DisposableEffect(livePlayer) {
+        val p = livePlayer ?: return@DisposableEffect onDispose { }
+        val listener =
+            object : Player.Listener {
+                override fun onTracksChanged(tracks: Tracks) {
+                    trackFormatTick++
+                }
+
+                override fun onPlaybackParametersChanged(playbackParameters: androidx.media3.common.PlaybackParameters) {
+                    trackFormatTick++
+                }
+            }
+        p.addListener(listener)
+        onDispose { p.removeListener(listener) }
+    }
+    val eqRepository =
+        remember(context) {
+            runCatching {
+                dagger.hilt.android.EntryPointAccessors
+                    .fromApplication(
+                        context.applicationContext,
+                        BitChordFidelityEntryPoint::class.java,
+                    ).equalizerRepository()
+            }.getOrNull()
+        }
+    val eqActive by (eqRepository?.needsProcessing ?: remember { kotlinx.coroutines.flow.MutableStateFlow(false) }).collectAsState()
+    val activeReplayGainDb by io.github.aedev.flow.player.audio.fidelity.ReplayGainStore.activeGainDb.collectAsState()
+    val fidelityReport: AudioFidelityReport =
+        remember(livePlayer, activeTrack.videoId, resolvedSource, trackFormatTick, eqActive, activeReplayGainDb, isActive) {
+            val params = livePlayer?.playbackParameters
+            val speedChanged =
+                if (params != null) {
+                    MusicOffloadState.changesPlayback(params.speed, params.pitch)
+                } else {
+                    false
+                }
+            val srcName = resolvedSource?.sourceName?.takeIf { it.isNotBlank() } ?: "YouTube Music"
+            AudioFidelityEvaluator.evaluate(
+                AudioFidelityEvaluator.buildSnapshotFromAndroid(
+                    context = context,
+                    player = livePlayer,
+                    sourceName = srcName,
+                    eqOrDspActive = eqActive,
+                    playbackSpeedChanged = speedChanged,
+                    offloadAllowed = false,
+                    fallbackSampleRateHz = resolvedSource?.sampleRateHz ?: 0,
+                    fallbackBitDepth = resolvedSource?.bitDepth ?: 0,
+                    fallbackBitrateKbps = resolvedSource?.bitrateKbps ?: 0,
+                    replayGainDb = activeReplayGainDb,
+                ),
+            )
+        }
 
     // Smooth 60fps monotonic playhead for buttery word-by-word lyric sweep
     val lyricClock = remember(activeTrack.videoId) { ReChordLyricClock() }
@@ -685,20 +751,62 @@ fun BitChordNowPlayingScreen(
 
                 Spacer(Modifier.height(10.dp))
 
-                // Real device output caption (exact Screenshot 2 bottom label)
-                Text(
-                    text = outputName,
-                    color = Color.White.copy(alpha = 0.56f),
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.clickable(onClick = onOpenOutput),
-                )
+                // Real device output caption + honest delivered audio quality badge
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = outputName,
+                        color = Color.White.copy(alpha = 0.56f),
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.clickable(onClick = onOpenOutput),
+                    )
+                    if (fidelityReport.badgeLabel != "Detecting…") {
+                        val badgeAccent =
+                            if (fidelityReport.tier.isLossless) Color(0xFF94E2D5) else Color.White.copy(alpha = 0.78f)
+                        Box(
+                            modifier =
+                                Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(badgeAccent.copy(alpha = if (fidelityReport.tier.isLossless) 0.16f else 0.10f))
+                                    .border(
+                                        0.5.dp,
+                                        badgeAccent.copy(alpha = if (fidelityReport.tier.isLossless) 0.42f else 0.18f),
+                                        RoundedCornerShape(6.dp),
+                                    ).clickable { showQualityDialog = true }
+                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                        ) {
+                            Text(
+                                text = fidelityReport.badgeLabel,
+                                color = badgeAccent,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
             }
         }
+        if (showQualityDialog) {
+            BitChordQualityDialog(
+                report = fidelityReport,
+                onOpenEqualizer = onOpenEqualizer,
+                onDismiss = { showQualityDialog = false },
+            )
+        }
     }
+}
+
+@dagger.hilt.EntryPoint
+@dagger.hilt.InstallIn(dagger.hilt.components.SingletonComponent::class)
+interface BitChordFidelityEntryPoint {
+    fun equalizerRepository(): io.github.aedev.flow.data.audio.eq.EqualizerRepository
 }
 
 @Composable

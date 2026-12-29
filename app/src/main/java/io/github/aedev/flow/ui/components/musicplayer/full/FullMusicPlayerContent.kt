@@ -509,6 +509,7 @@ internal fun FullMusicPlayerContent(
                 onSelectVinylFinish = { ReChordPrefs.updateVinylFinish(context, it) },
                 onSelectBackdrop = { ReChordPrefs.updateBackdrop(context, it) },
                 onDismiss = { showReChordSkinPicker = false },
+                onUpdateConfig = { transform -> ReChordPrefs.updateConfig(context, transform) },
             )
         }
 

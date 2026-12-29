@@ -39,6 +39,7 @@ enum class SettingsDestination(
     LIBRARY("library", R.string.library, CONTENT),
     TOPICS("topics", R.string.settings_topics_title),
     INTEGRATIONS("integrations", R.string.settings_integrations_title),
+    SOURCES("sources", R.string.settings_sources_title, INTEGRATIONS),
     SCROBBLING("scrobbling", R.string.scrobbling_title, INTEGRATIONS),
     DISCORD_PRESENCE("discord_presence", R.string.discord_customize_title, INTEGRATIONS),
     BACKUP("backup", R.string.settings_backup_title),

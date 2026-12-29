@@ -38,6 +38,8 @@ fun ReChordTapeDeckStage(
     isPlaying: Boolean,
     progress: Float,
     modifier: Modifier = Modifier,
+    shell: ReChordTapeShell = ReChordTapeShell.OBSIDIAN,
+    spoolStyle: ReChordTapeSpoolStyle = ReChordTapeSpoolStyle.CLASSIC_6,
 ) {
     var spoolAngle by remember { mutableFloatStateOf(0f) }
 
@@ -55,6 +57,16 @@ fun ReChordTapeDeckStage(
         }
     }
 
+    val shellColors =
+        remember(shell) {
+            when (shell) {
+                ReChordTapeShell.OBSIDIAN -> listOf(Color(0xFF282B34), Color(0xFF13151B), Color(0xFF0E1015))
+                ReChordTapeShell.SMOKE_CLEAR -> listOf(Color(0x66454C5E), Color(0x661F2430), Color(0x7712151E))
+                ReChordTapeShell.CREAM_RETRO -> listOf(Color(0xFFE8DFCE), Color(0xFFD5C8B2), Color(0xFFC2B49A))
+                ReChordTapeShell.YOINK_LAVENDER -> listOf(Color(0xFF4B3D6B), Color(0xFF2A2142), Color(0xFF1B152C))
+            }
+        }
+
     val p = progress.coerceIn(0f, 1f)
 
     Box(
@@ -65,18 +77,15 @@ fun ReChordTapeDeckStage(
             val w = size.width
             val h = size.height
 
-            // Outer brushed-metal cassette shell
+            // Outer cassette shell
             drawRoundRect(
-                brush =
-                    Brush.verticalGradient(
-                        colors = listOf(Color(0xFF282B34), Color(0xFF13151B), Color(0xFF0E1015)),
-                    ),
+                brush = Brush.verticalGradient(colors = shellColors),
                 topLeft = Offset.Zero,
                 size = size,
                 cornerRadius = CornerRadius(w * 0.055f, w * 0.055f),
             )
             drawRoundRect(
-                color = Color.White.copy(alpha = 0.14f),
+                color = Color.White.copy(alpha = if (shell == ReChordTapeShell.CREAM_RETRO) 0.42f else 0.14f),
                 topLeft = Offset(1.5f, 1.5f),
                 size = Size(w - 3f, h - 3f),
                 cornerRadius = CornerRadius(w * 0.055f, w * 0.055f),
@@ -117,18 +126,20 @@ fun ReChordTapeDeckStage(
             drawCircle(color = Color(0xFF2B2118), radius = leftTape, center = leftCenter)
             drawCircle(color = Color(0xFF2B2118), radius = rightTape, center = rightCenter)
 
-            listOf(leftCenter, rightCenter).forEachIndexed { idx, c ->
-                drawCircle(color = Color(0xFFD8DCE4), radius = hubRadius, center = c)
+            val hubTint = if (spoolStyle == ReChordTapeSpoolStyle.CHROME_3) Color(0xFFE5EAF2) else Color(0xFFD8DCE4)
+            val teeth = spoolStyle.toothCount
+            val stepDeg = 360.0 / teeth
+            listOf(leftCenter, rightCenter).forEach { c ->
+                drawCircle(color = hubTint, radius = hubRadius, center = c)
                 drawCircle(color = Color(0xFF101217), radius = hubRadius * 0.56f, center = c)
-                val dir = if (idx == 0) 1f else 1f
-                rotate(degrees = spoolAngle * dir, pivot = c) {
-                    for (tooth in 0 until 6) {
-                        val a = tooth * 60.0 * PI / 180.0
+                rotate(degrees = spoolAngle, pivot = c) {
+                    for (tooth in 0 until teeth) {
+                        val a = tooth * stepDeg * PI / 180.0
                         drawLine(
-                            color = Color(0xFFD8DCE4),
+                            color = hubTint,
                             start = Offset(c.x + (hubRadius * 0.45f * cos(a)).toFloat(), c.y + (hubRadius * 0.45f * sin(a)).toFloat()),
                             end = Offset(c.x + (hubRadius * 0.74f * cos(a)).toFloat(), c.y + (hubRadius * 0.74f * sin(a)).toFloat()),
-                            strokeWidth = 4.5f,
+                            strokeWidth = if (teeth <= 3) 6.5f else 4.5f,
                         )
                     }
                 }

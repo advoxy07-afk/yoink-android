@@ -255,7 +255,11 @@ object EnhancedMusicPlayerManager {
 
         if (idx != -1 && idx < queue.size - 1) {
             val nextTrack = queue[idx + 1]
-            if (!LocalMediaIds.isLocal(nextTrack.videoId) && MusicPlayerUtils.cachedPlayback(nextTrack.videoId) == null) {
+            if (
+                !LocalMediaIds.isLocal(nextTrack.videoId) &&
+                !io.github.aedev.flow.data.sources.SourceMediaIds.isExternal(nextTrack.videoId) &&
+                MusicPlayerUtils.cachedPlayback(nextTrack.videoId) == null
+            ) {
                 scope.launch(Dispatchers.IO) {
                     try {
                         if (isDownloaded(nextTrack.videoId)) return@launch

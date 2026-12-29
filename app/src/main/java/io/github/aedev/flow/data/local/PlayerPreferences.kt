@@ -3218,7 +3218,7 @@ class PlayerPreferences(
                     useServer = preferences[DeviceKeys.TRANSLATION_USE_SERVER] ?: false,
                     serverType = TranslationServerType.fromKey(preferences[DeviceKeys.TRANSLATION_SERVER_TYPE]),
                     serverUrl = preferences[DeviceKeys.TRANSLATION_SERVER_URL],
-                    apiKey = preferences[DeviceKeys.TRANSLATION_API_KEY],
+                    apiKey = KeystoreSecretBox.open(preferences[DeviceKeys.TRANSLATION_API_KEY]).takeIf { it.isNotEmpty() },
                     target = preferences[DeviceKeys.TRANSLATION_TARGET].orEmpty(),
                 )
             }.distinctUntilChanged()
@@ -3241,8 +3241,7 @@ class PlayerPreferences(
             if (apiKey.isNullOrBlank()) {
                 preferences.remove(DeviceKeys.TRANSLATION_API_KEY)
             } else {
-                preferences[DeviceKeys.TRANSLATION_API_KEY] =
-                    apiKey.trim()
+                preferences[DeviceKeys.TRANSLATION_API_KEY] = KeystoreSecretBox.seal(apiKey.trim())
             }
             preferences[DeviceKeys.TRANSLATION_USE_SERVER] = true
         }

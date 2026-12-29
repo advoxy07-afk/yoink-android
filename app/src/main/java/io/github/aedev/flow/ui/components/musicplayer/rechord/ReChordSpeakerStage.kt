@@ -36,11 +36,14 @@ fun ReChordSpeakerStage(
     accentColor: Color,
     isPlaying: Boolean,
     modifier: Modifier = Modifier,
+    cone: ReChordSpeakerCone = ReChordSpeakerCone.GRAPHITE,
+    excursion: Float = 1.0f,
 ) {
+    val clampedExcursion = excursion.coerceIn(0.4f, 1.6f)
     val transition = rememberInfiniteTransition(label = "rcSpeaker")
     val pulse by transition.animateFloat(
         initialValue = 1.0f,
-        targetValue = 1.045f,
+        targetValue = 1.0f + (0.045f * clampedExcursion),
         animationSpec =
             infiniteRepeatable(
                 animation = tween(durationMillis = 520, easing = FastOutSlowInEasing),
@@ -49,6 +52,13 @@ fun ReChordSpeakerStage(
         label = "rcConePulse",
     )
     val scale = if (isPlaying) pulse else 1.0f
+    val coneColors =
+        when (cone) {
+            ReChordSpeakerCone.GRAPHITE -> listOf(Color(0xFF2E3340), Color(0xFF12141A))
+            ReChordSpeakerCone.KEVLAR -> listOf(Color(0xFFE7C74B), Color(0xFF7D6715))
+            ReChordSpeakerCone.STUDIO_WHITE -> listOf(Color(0xFFF3F4F6), Color(0xFFCBD2DC))
+            ReChordSpeakerCone.ALBUM_TINT -> listOf(accentColor.copy(alpha = 0.80f), Color(0xFF14161D))
+        }
 
     Box(
         modifier = modifier.fillMaxWidth().padding(horizontal = 32.dp),
@@ -103,12 +113,7 @@ fun ReChordSpeakerStage(
             )
             // Inner cone dish
             drawCircle(
-                brush =
-                    Brush.radialGradient(
-                        colors = listOf(Color(0xFF2E3340), Color(0xFF12141A)),
-                        center = c,
-                        radius = r * 0.66f,
-                    ),
+                brush = Brush.radialGradient(colors = coneColors, center = c, radius = r * 0.66f),
                 radius = r * 0.66f,
                 center = c,
             )
