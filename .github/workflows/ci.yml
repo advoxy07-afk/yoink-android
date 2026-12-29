@@ -19,7 +19,7 @@ jobs:
   test:
     name: Build, Test & Release Yoink Hybrid
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 25
     permissions:
       contents: read
 
@@ -60,14 +60,19 @@ jobs:
           -Pkotlin.daemon.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1g"
 
   build:
-    name: Build Debug & Release APKs (github + foss)
-    needs: test
+    name: Build Debug APKs (${{ matrix.flavor }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 30
     permissions:
       contents: read
-    outputs:
-      has_keystore: ${{ steps.signing.outputs.has_keystore }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - flavor: github
+            task: assembleGithubDebug
+          - flavor: foss
+            task: assembleFossDebug
 
     steps:
       - name: Checkout repository
@@ -92,6 +97,36 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
+      - name: Build ${{ matrix.flavor }} Debug APKs
+        run: >
+          ./gradlew :app:${{ matrix.task }}
+          --stacktrace
+          -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
+          -Pkotlin.daemon.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g"
+
+      - name: Upload ${{ matrix.flavor }} Debug APK artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: yoink-hybrid-${{ matrix.flavor }}-debug-apks
+          path: app/build/outputs/apk/${{ matrix.flavor }}/debug/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+  build-release:
+    name: Build Signed Release APKs (github)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [ test, build ]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    outputs:
+      has_keystore: ${{ steps.signing.outputs.has_keystore }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
       - name: Decode release keystore (if configured)
         id: signing
         env:
@@ -100,18 +135,29 @@ jobs:
           if [ -n "${RELEASE_KEYSTORE_BASE64}" ]; then
             echo "${RELEASE_KEYSTORE_BASE64}" | base64 --decode > release.keystore
             echo "has_keystore=true" >> "$GITHUB_OUTPUT"
-            echo "Release keystore provisioned from GitHub Actions secrets."
           else
             echo "has_keystore=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::RELEASE_KEYSTORE_BASE64 secret not set — production release signing skipped; publishing debug APKs as preview artifact only."
+            echo "::warning::RELEASE_KEYSTORE_BASE64 secret not set — skipping production release signing; publishing debug-signed preview APKs."
           fi
 
-      - name: Build Debug APKs (github + foss)
-        run: >
-          ./gradlew :app:assembleGithubDebug :app:assembleFossDebug
-          --stacktrace
-          -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
-          -Pkotlin.daemon.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1g"
+      - name: Set up JDK 21
+        if: steps.signing.outputs.has_keystore == 'true'
+        uses: actions/setup-java@v4
+        with:
+          java-version: "21"
+          distribution: "temurin"
+
+      - name: Use CI Gradle properties
+        if: steps.signing.outputs.has_keystore == 'true'
+        run: |
+          mkdir -p ~/.gradle
+          if [ -f .github/ci-gradle.properties ]; then
+            cp .github/ci-gradle.properties ~/.gradle/gradle.properties
+          fi
+
+      - name: Set up Gradle
+        if: steps.signing.outputs.has_keystore == 'true'
+        uses: gradle/actions/setup-gradle@v4
 
       - name: Build Signed Release APKs (github)
         if: steps.signing.outputs.has_keystore == 'true'
@@ -120,12 +166,13 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: >
+          chmod +x gradlew &&
           ./gradlew :app:assembleGithubRelease
           --stacktrace
           -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
-          -Pkotlin.daemon.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1g"
+          -Pkotlin.daemon.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g"
 
-      - name: Verify Release APK signing certificate (when signed)
+      - name: Verify Release APK signing certificate
         if: steps.signing.outputs.has_keystore == 'true'
         run: |
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
@@ -137,16 +184,6 @@ jobs:
       - name: Cleanup keystore file
         if: always()
         run: rm -f release.keystore
-
-      - name: Upload Debug APK artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: yoink-hybrid-debug-apks
-          path: |
-            app/build/outputs/apk/github/debug/*.apk
-            app/build/outputs/apk/foss/debug/*.apk
-          if-no-files-found: error
-          retention-days: 30
 
       - name: Upload Release APK artifacts
         if: steps.signing.outputs.has_keystore == 'true'
@@ -160,7 +197,7 @@ jobs:
   release:
     name: Publish GitHub Release
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: build
+    needs: [ test, build, build-release ]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -168,21 +205,21 @@ jobs:
 
     steps:
       - name: Download signed release APKs
-        if: needs.build.outputs.has_keystore == 'true'
+        if: needs.build-release.outputs.has_keystore == 'true'
         uses: actions/download-artifact@v4
         with:
           name: yoink-hybrid-release-apks
           path: release-apks
 
-      - name: Download debug APKs (when release keystore not configured)
-        if: needs.build.outputs.has_keystore != 'true'
+      - name: Download github debug APKs (when release keystore not configured)
+        if: needs.build-release.outputs.has_keystore != 'true'
         uses: actions/download-artifact@v4
         with:
-          name: yoink-hybrid-debug-apks
+          name: yoink-hybrid-github-debug-apks
           path: release-apks
 
       - name: Publish Signed GitHub Release
-        if: needs.build.outputs.has_keystore == 'true'
+        if: needs.build-release.outputs.has_keystore == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v3.3.0-yoink-build.${{ github.run_number }}
@@ -192,7 +229,7 @@ jobs:
           make_latest: "true"
 
       - name: Publish Debug-Signed Preview Release
-        if: needs.build.outputs.has_keystore != 'true'
+        if: needs.build-release.outputs.has_keystore != 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v3.3.0-yoink-debug-build.${{ github.run_number }}
@@ -204,7 +241,7 @@ jobs:
             > **Note:** `RELEASE_KEYSTORE_BASE64` is not yet configured in repository secrets, so these APKs are **debug-signed preview builds** (not production-signed). See `docs/RELEASE_SIGNING.md` to configure persistent release signing.
 
             ### Highlights
-            - **FFmpeg (`librempeg`, GPL-3.0) native audio decoder** (`arm64-v8a`, `armeabi-v7a`, `x86_64`) + Media3 1.11.0 `FfmpegAudioRenderer` (AC-4, ALAC, AC-3, E-AC-3, TrueHD, MLP, DTS, FLAC, MP3, AAC, Vorbis, Opus, PCM).
+            - **FFmpeg (`librempeg`, GPL-3.0) native audio decoder** (`arm64-v8a`, `armeabi-v7a`) + Media3 1.11.0 `FfmpegAudioRenderer` (AC-4, ALAC, AC-3, E-AC-3, TrueHD, MLP, DTS, FLAC, MP3, AAC, Vorbis, Opus, PCM).
             - **ReplayGain tag parser & normalization** (FLAC/Vorbis, ID3v2 `TXXX`, peak-limited Off/Track/Album/Smart modes) for local & external tracks; Flow's YouTube loudness stays untouched.
             - **Expanded Music Sources**: HTTP JSON Addons, Direct Qobuz (user-authorized credentials), Jellyfin Audio servers, WebDAV Music Libraries (XXE-hardened PROPFIND), opt-in JioSaavn (lossy AAC), and SpineModule Index Inspector.
             - **Real Playback & Search Integration**: `DownloadUtil.resolveStream` routes `yoink-src:` tracks & higher-priority external upgrades; BitChord Search tab queries enabled external sources directly.
