@@ -22,10 +22,10 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           java-version: "21"
           distribution: "temurin"
@@ -38,7 +38,7 @@ jobs:
           fi
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
@@ -60,7 +60,7 @@ jobs:
           -Pkotlin.daemon.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1g"
 
       - name: Upload Debug APK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: yoink-hybrid-debug-apks
           path: app/build/outputs/apk/github/debug/*.apk
@@ -68,7 +68,7 @@ jobs:
           retention-days: 30
 
       - name: Upload Release APK artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: yoink-hybrid-release-apks
           path: app/build/outputs/apk/github/release/*.apk
@@ -77,7 +77,7 @@ jobs:
 
       - name: Publish GitHub Release on main push
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: v3.2.1-yoink-build.${{ github.run_number }}
           name: YOINK v3.2.1 Hybrid — UPI Support & Protected Main (Build ${{ github.run_number }})
