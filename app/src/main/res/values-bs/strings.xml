@@ -1851,15 +1851,15 @@
     </plurals>
     <string name="support_donations_title">Podrška i donacije</string>
     <string name="support_flow_dev_title">Podrška razvoju Flow</string>
-    <string name="support_flow_dev_desc">Ako vam je Flow koristan, možete ga podržati na Open Collective, Patreon ili pomoću kriptovalute ispod. Hvala vam!</string>
-    <string name="support_flow_open_collective">Podržava Flow na Open Collective</string>
-    <string name="support_flow_patreon">Podržava Flow na Patreon</string>
+    <string name="support_flow_dev_desc">If Yoink is useful to you, you can support development directly via UPI below. Thank you!</string>
+    <string name="support_flow_open_collective">Pay via UPI</string>
+    <string name="support_flow_patreon">Copy UPI ID</string>
     <string name="thank_you_support_message">Hvala vam na podršci! ❤️</string>
     <string name="address_copied_toast">Adresa je kopirana u međuspremnik</string>
     <string name="donation_address_clip_label">Adresa za donaciju</string>
     <string name="donation_prompt_title">Uživate u Flow?</string>
     <string name="donation_prompt_message">Flow je besplatan, otvorenog koda i bez oglasa. Ako je zaslužio mjesto na vašem telefonu, mala podrška će ga održati.</string>
-    <string name="donation_prompt_methods">Open Collective · Patreon · Bitcoin · Ethereum · Solana · USDT · Monero</string>
+    <string name="donation_prompt_methods">UPI · oxienic@oksbi</string>
     <string name="donation_prompt_support">Podrška razvoju</string>
     <string name="donation_prompt_later">Možda kasnije</string>
     <string name="donation_prompt_never">Ne prikazuj ponovo</string>

@@ -56,8 +56,7 @@ fun DonationPromptHost(
     if (!visible) return
 
     var dontAskAgain by rememberSaveable { mutableStateOf(false) }
-    val platforms = listOf(stringResource(R.string.donation_method_open_collective), stringResource(R.string.donation_method_patreon))
-    val methods = (platforms + DonationWallets.map { stringResource(it.name) }).joinToString(METHOD_SEPARATOR)
+    val methods = "UPI · $YOINK_UPI_ID"
     FlowAlertDialog(
         onDismissRequest = { viewModel.dismiss(dontAskAgain) },
         icon = { Heart() },

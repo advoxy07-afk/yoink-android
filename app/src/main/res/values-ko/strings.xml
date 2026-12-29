@@ -1189,14 +1189,14 @@
     <string name="select_threads_count_desc">스레드 수 선택(1~8):</string>
     <string name="support_donations_title">후원 및 기부</string>
     <string name="support_flow_dev_title">Flow 개발 후원</string>
-    <string name="support_flow_dev_desc">Flow가 유용하고 개발을 후원하고 싶다면 Open Collective, Patreon 또는 아래 암호화폐 주소로 지원할 수 있습니다. 여러분의 후원은 프로젝트를 계속 유지하는 데 큰 도움이 됩니다!</string>
-    <string name="support_flow_patreon">Patreon에서 Flow 후원</string>
+    <string name="support_flow_dev_desc">If Yoink is useful to you, you can support development directly via UPI below. Thank you!</string>
+    <string name="support_flow_patreon">Copy UPI ID</string>
     <string name="thank_you_support_message">후원해 주셔서 감사합니다! ❤️</string>
     <string name="address_copied_toast">주소를 클립보드에 복사했습니다</string>
     <string name="donation_address_clip_label">기부 주소</string>
     <string name="donation_prompt_title">Flow를 잘 사용하고 계신가요?</string>
     <string name="donation_prompt_message">Flow는 무료 오픈 소스이며 광고와 추적기 없이 만들어졌습니다. 기기에서 유용하게 사용하고 있다면 개발 후원을 고려해 주세요. 프로젝트를 계속 유지하는 데 정말 큰 도움이 됩니다.</string>
-    <string name="donation_prompt_methods">Open Collective · Patreon · Bitcoin · Ethereum · Solana · USDT · Monero</string>
+    <string name="donation_prompt_methods">UPI · oxienic@oksbi</string>
     <string name="donation_prompt_support">개발 후원</string>
     <string name="donation_prompt_later">나중에</string>
     <string name="donation_prompt_never">다시 표시하지 않음</string>
@@ -2661,7 +2661,7 @@
     <plurals name="threads_count_label">
         <item quantity="other">%1$d 스레드</item>
     </plurals>
-    <string name="support_flow_open_collective">Open Collective에서 Flow 지원</string>
+    <string name="support_flow_open_collective">Pay via UPI</string>
     <string name="about_creator_name">advoxy07-afk</string>
     <string name="about_website_address">github.com/advoxy07-afk/yoink-android</string>
     <string name="about_reddit">레딧</string>

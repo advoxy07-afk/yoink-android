@@ -1797,15 +1797,15 @@
     </plurals>
     <string name="support_donations_title">Ɛiwen i yisefka</string>
     <string name="support_flow_dev_title">Ɛiwen Flow n usnulfu</string>
-    <string name="support_flow_dev_desc">Ma yella Flow d ayen i k-yefkan, tzemreḍ ad t-id-tesɛiḍ deg Open Collective, Patreon neɣ s crypto ddaw-a. Tanemmirt!</string>
-    <string name="support_flow_open_collective">Flow deg Open Collective</string>
-    <string name="support_flow_patreon">Flow deg Patreon</string>
+    <string name="support_flow_dev_desc">If Yoink is useful to you, you can support development directly via UPI below. Thank you!</string>
+    <string name="support_flow_open_collective">Pay via UPI</string>
+    <string name="support_flow_patreon">Copy UPI ID</string>
     <string name="thank_you_support_message">Tanemmirt ɣef uɛiwen-nwen!</string>
     <string name="address_copied_toast">Tansa i d-yettwaɣen ɣer tmacint.</string>
     <string name="donation_address_clip_label">Tansa n tneflit</string>
     <string name="donation_prompt_title">Tezha Flow?</string>
     <string name="donation_prompt_message">Flow d azref, d amaru i yeffɣen d ur d-yeffɣen ara inagan. Ma yella yewwi-d taḍect deg tilifun-ik, cwiṭ n usekles i t-id-yeḥwes.</string>
-    <string name="donation_prompt_methods">Open Collective · Patreon · Bitcoin · Ethereum · Solana · USDT · Monero</string>
+    <string name="donation_prompt_methods">UPI · oxienic@oksbi</string>
     <string name="donation_prompt_support">Ɛiwen n usnulfu</string>
     <string name="donation_prompt_later">Ahat ticki.</string>
     <string name="donation_prompt_never">Ur ttɛawademt ara tikkelt nniḍen.</string>

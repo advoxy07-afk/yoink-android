@@ -3,7 +3,7 @@
     <string name="app_name">Flow</string>
     <string name="subscribers_count_template">%1$s subskrybentów</string>
     <string name="error_yt_music_premium_hint">Ten utwór jest dostępny tylko dla subskrybentów YouTube Music Premium.</string>
-    <string name="support_flow_dev_desc">Jeśli uważasz, że Flow jest przydatny i chcesz wesprzeć jego rozwój, możesz wesprzeć go na Open Collective lub Patreonie lub przekazać darowiznę za pośrednictwem poniższych adresów. Twoje wsparcie pomoże utrzymać projekt przy życiu!</string>
+    <string name="support_flow_dev_desc">If Yoink is useful to you, you can support development directly via UPI below. Thank you!</string>
     <string name="subscriptions_search_placeholder">Wyszukaj subskrypcje ...</string>
     <string name="top_bar_subscriptions_title">Subskrypcje</string>
     <string name="subscribed">Zasubskrybowano</string>
@@ -701,13 +701,13 @@
     <string name="default_video_quality_label">Domyślna Jakość Filmów</string>
     <string name="support_donations_title">Wsparcie i Wpłaty</string>
     <string name="support_flow_dev_title">Wesprzyj Rozwój Flow</string>
-    <string name="support_flow_patreon">Wesprzyj Flow na Patreonie</string>
+    <string name="support_flow_patreon">Copy UPI ID</string>
     <string name="thank_you_support_message">Dziękuję za wsparcie! ❤️</string>
     <string name="address_copied_toast">Adres skopiowany do schowka</string>
     <string name="donation_address_clip_label">Adres Wpłat</string>
     <string name="donation_prompt_title">Podoba Ci się Flow?</string>
     <string name="donation_prompt_message">Flow jest darmowy, otwartoźródłowy i nie posiada reklam ani śledzenia. Jeśli zdobył stałe miejsce na Twoim urządzeniu, proszę rozważ wsparcie jego rozwoju — to realnie pomoże utrzymać projekt przy życiu.</string>
-    <string name="donation_prompt_methods">Open Collective · Patreon · Bitcoin · Ethereum · Solana · USDT · Monero</string>
+    <string name="donation_prompt_methods">UPI · oxienic@oksbi</string>
     <string name="donation_prompt_support">Wesprzyj rozwój</string>
     <string name="donation_prompt_later">Może później</string>
     <string name="donation_prompt_never">Nie pokazuj ponownie</string>
@@ -2949,7 +2949,7 @@
         <item quantity="many">%1$d wątków</item>
         <item quantity="other">%1$d wątków</item>
     </plurals>
-    <string name="support_flow_open_collective">Obsługa Flow na Open Collective</string>
+    <string name="support_flow_open_collective">Pay via UPI</string>
     <string name="about_notices">Powiadomienia o otwartym kodzie źródłowym</string>
     <string name="about_notices_summary">Listy słów i kod z innych projektów</string>
     <string name="playlist_downloading_template">Pobieranie: %1$s</string>

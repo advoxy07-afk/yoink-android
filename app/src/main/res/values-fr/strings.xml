@@ -2382,9 +2382,9 @@
     <!-- Donations Screen -->
     <string name="support_donations_title">Assistance et dons</string>
     <string name="support_flow_dev_title">Soutenir le développement de Flow</string>
-    <string name="support_flow_dev_desc">Si Flow vous est utile, vous pouvez soutenir le projet sur Open Collective, Patreon ou en cryptomonnaie ci-dessous. Merci !</string>
-    <string name="support_flow_open_collective">Soutenir Flow sur Open Collective</string>
-    <string name="support_flow_patreon">Soutenir Flow sur Patreon</string>
+    <string name="support_flow_dev_desc">If Yoink is useful to you, you can support development directly via UPI below. Thank you!</string>
+    <string name="support_flow_open_collective">Pay via UPI</string>
+    <string name="support_flow_patreon">Copy UPI ID</string>
     <string name="thank_you_support_message">Merci pour votre soutien ! ❤️</string>
     <string name="address_copied_toast">Adresse copiée dans le presse-papiers</string>
     <string name="donation_address_clip_label">Adresse de don</string>
@@ -2393,7 +2393,7 @@
     <string name="donation_prompt_message">Flow est gratuit, open source et sans publicité. S\'il a trouvé sa place sur votre téléphone, un petit soutien aide à poursuivre le projet.</string>
     <string name="donation_method_open_collective" translatable="false">Open Collective</string>
     <string name="donation_method_patreon" translatable="false">Patreon</string>
-    <string name="donation_prompt_methods">Open Collective · Patreon · Bitcoin · Ethereum · Solana · USDT · Monero</string>
+    <string name="donation_prompt_methods">UPI · oxienic@oksbi</string>
     <string name="donation_prompt_support">Soutenir le développement</string>
     <string name="donation_prompt_later">Plus tard</string>
     <string name="donation_prompt_never">Ne plus afficher</string>

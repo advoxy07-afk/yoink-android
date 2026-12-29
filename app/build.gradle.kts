@@ -60,8 +60,8 @@ android {
         applicationId = "com.yoink.downloader"
         minSdk = 26
         targetSdk = 36
-        versionCode = 320
-        versionName = "3.2.0-yoink"
+        versionCode = 321
+        versionName = "3.2.1-yoink"
 
         buildConfigField("int", "NIGHTLY_RUN", "0")
         buildConfigField("String", "APP_LANGUAGE_TAGS", "\"${(listOf("en") + translatedLocaleTags()).joinToString(",")}\"")

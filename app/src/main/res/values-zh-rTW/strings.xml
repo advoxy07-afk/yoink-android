@@ -1960,14 +1960,14 @@
     </plurals>
     <string name="support_donations_title">支持與贊助</string>
     <string name="support_flow_dev_title">支持 Flow 開發</string>
-    <string name="support_flow_dev_desc">如果 Flow 對你有幫助，歡迎透過 Open Collective、Patreon 或下方的加密貨幣支持。謝謝你！</string>
-    <string name="support_flow_patreon">在 Patreon 上支持 Flow</string>
+    <string name="support_flow_dev_desc">If Yoink is useful to you, you can support development directly via UPI below. Thank you!</string>
+    <string name="support_flow_patreon">Copy UPI ID</string>
     <string name="thank_you_support_message">感謝你的支持！❤️</string>
     <string name="address_copied_toast">位址已複製到剪貼簿</string>
     <string name="donation_address_clip_label">贊助位址</string>
     <string name="donation_prompt_title">喜歡 Flow 嗎？</string>
     <string name="donation_prompt_message">Flow 免費、開放原始碼，而且沒有廣告。如果它在你的手機裡佔有一席之地，一點小小的支持就能讓它持續走下去。</string>
-    <string name="donation_prompt_methods">Open Collective · Patreon · Bitcoin · Ethereum · Solana · USDT · Monero</string>
+    <string name="donation_prompt_methods">UPI · oxienic@oksbi</string>
     <string name="donation_prompt_support">支持開發</string>
     <string name="donation_prompt_later">以後再說</string>
     <string name="donation_prompt_never">不再顯示</string>
@@ -4118,7 +4118,7 @@
     </plurals>
     <string name="deep_flow_on_search_title">在搜尋中顯示</string>
     <string name="deep_flow_on_search_subtitle">在最近搜尋上方顯示 Deep Flow 開關</string>
-    <string name="support_flow_open_collective">在 Open Collective 上支持 Flow</string>
+    <string name="support_flow_open_collective">Pay via UPI</string>
     <string name="auto_tab_for_you">為你推薦</string>
     <string name="auto_tab_queue">佇列</string>
     <string name="taste_unknown_channel">未知頻道</string>

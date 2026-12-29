@@ -79,22 +79,21 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v3.2.0-yoink-build.${{ github.run_number }}
-          name: YOINK v3.2.0 Hybrid — Single Theme & Clean Rebrand (Build ${{ github.run_number }})
+          tag_name: v3.2.1-yoink-build.${{ github.run_number }}
+          name: YOINK v3.2.1 Hybrid — UPI Support & Protected Main (Build ${{ github.run_number }})
           body: |
-            Automated build of **YOINK v3.2.0** (`com.yoink.downloader`) — **Flow Nightly (`f6308f4c`) × BitChord (`TeamBitChord/BitChord`) / ReChord (`v1.33.0`)**.
+            Automated build of **YOINK v3.2.1** (`com.yoink.downloader`) — **Flow Nightly (`f6308f4c`) × BitChord (`TeamBitChord/BitChord`) / ReChord (`v1.33.0`)**.
 
             ### Credits & Attribution (GPL-3.0)
             - **[Flow Tube / Flow Nightly](https://github.com/Flow-Tube/Flow)** — YouTube video foundation, InnerTube/SABR/UMP stack, downloader, Room database, and lyrics providers.
             - **[BitChord](https://github.com/TeamBitChord/BitChord)** — Music Home, Top Picks shelf, `FadeCurve`, `BitChordIcons`, `ArtworkMeshBackdrop`, transport vectors, Now Playing layout, synchronized lyrics design, floating glass mini-player, and floating pill navigation bar.
             - **[ReChord](https://github.com/dabestakoh/ReChord)** — Alternate player skins (Vinyl, Poster, Tape Deck, Speaker).
 
-            ### What's New in v3.2.0
-            - **First-Launch / Onboarding & Drawables Rebranded**: Replaced the red `F` logo in Onboarding (`FlowLogo`), splash screen (`ic_splash_logo`), notifications (`ic_notification_logo`), `ic_flow_logo`, and About header with Yoink's purple Y-play logo.
-            - **Removed App Icon Picker**: Removed the legacy Flow App Icon picker from Appearance settings and Settings search.
-            - **Single Yoink Theme Only (Light & Dark)**: Locked the entire app to Yoink's signature slate-indigo / lavender palette (Dark `#11111B` / `#1E1E2E` / `#CBA6F7`, Light `#EFF1F5` / `#E6E9EF` / `#8839EF`). Simplified Theme settings to Follow System / Dark / Light.
-            - **Removed Replay Pill**: Removed the `REPLAY` button from the BitChord Music Home top bar.
-            - **Clean Yoink Branding**: Updated About links, theme strings, and splash colors to `#11111B` / `#EFF1F5`.
+            ### What's New in v3.2.1
+            - **UPI Support Only**: Removed legacy Open Collective, Patreon, and cryptocurrency wallet addresses (BTC, ETH, SOL, USDT, XMR).
+            - **Added Direct UPI (`oxienic@oksbi`)**: One-tap `upi://pay` button (falls back to copying the UPI ID) and tap-to-copy UPI ID card in Support & Donations.
+            - **Updated Support Prompt**: Shows only `UPI · oxienic@oksbi`.
+            - **Protected `main` Branch**: Enabled branch protection rules on `main` (blocking force-pushes & deletions and requiring status checks).
 
             ### APK Downloads
             - Recommended for most phones: **`app-github-arm64-v8a-release.apk`**

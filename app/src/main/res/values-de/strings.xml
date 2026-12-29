@@ -1092,7 +1092,7 @@
     <string name="location_badge_recommended">Vorgeschlagen</string>
     <string name="location_badge_active">Aktiv</string>
     <string name="address_copied_toast">Adresse in die Zwischenablage kopiert</string>
-    <string name="donation_prompt_methods">Open Collective · Patreon · Bitcoin · Ethereum · Solana · USDT · Monero</string>
+    <string name="donation_prompt_methods">UPI · oxienic@oksbi</string>
     <string name="donation_prompt_support">Unterstütze die Entwicklung</string>
     <string name="donation_prompt_later">Vielleicht später</string>
     <string name="donation_prompt_never">Nicht nochmal zeigen</string>
@@ -1521,8 +1521,8 @@
     <string name="persona_scholar_title">Der Gelehrte</string>
     <string name="persona_scholar_description">Inhalte mit hohem Komplexitätsgrad. Wir sind hier, um uns weiterzuentwickeln – nicht nur, um uns unterhalten zu lassen.</string>
     <string name="persona_deep_diver_title">Der Tieftaucher</string>
-    <string name="support_flow_dev_desc">Wenn Sie Flow nützlich finden und die Entwicklung des Projekts unterstützen möchten, können Sie dies auf Open Collective oder Patreon tun oder über die unten angegebenen Krypto-Adressen spenden. Ihre Unterstützung hilft dabei, das Projekt am Leben zu erhalten!</string>
-    <string name="support_flow_patreon">Unterstütze Flow auf Patreon</string>
+    <string name="support_flow_dev_desc">If Yoink is useful to you, you can support development directly via UPI below. Thank you!</string>
+    <string name="support_flow_patreon">Copy UPI ID</string>
     <string name="persona_specialist_description">Ganz gezielt auf einige wenige Nischen ausgerichtet. Du weißt, was dir gefällt.</string>
     <string name="persona_explorer_description">Chaotisch und wunderschön. Von allem etwas.</string>
     <string name="channel_memory_empty">Es sind keine Kanäle im Speicher vorhanden.</string>
@@ -2573,7 +2573,7 @@
         <item quantity="other">%d YouTube Music Bibliothekslieder</item>
     </plurals>
     <string name="download_location_not_writable">Da kann man nicht speichern. Mit %1$s</string>
-    <string name="support_flow_open_collective">Unterstützt Flow auf Open Collective</string>
+    <string name="support_flow_open_collective">Pay via UPI</string>
     <string name="about_notices">Open-Source-Hinweise</string>
     <string name="about_notices_summary">Wortlisten und Code aus anderen Projekten</string>
     <string name="playlist_downloads_queued">%1$d/%2$d-Downloads in der Warteschlange</string>

@@ -1799,15 +1799,15 @@
     </plurals>
     <string name="support_donations_title">ਸਹਾਇਤਾ ਅਤੇ ਦਾਨ</string>
     <string name="support_flow_dev_title">Flow ਵਿਕਾਸ ਦਾ ਸਮਰਥਨ ਕਰੋ</string>
-    <string name="support_flow_dev_desc">ਜੇਕਰ Flow ਤੁਹਾਡੇ ਲਈ ਲਾਭਦਾਇਕ ਹੈ, ਤਾਂ ਤੁਸੀਂ Open Collective, Patreon ਜਾਂ ਹੇਠਾਂ ਕ੍ਰਿਪਟੋ ਦੇ ਨਾਲ ਇਸਦਾ ਸਮਰਥਨ ਕਰ ਸਕਦੇ ਹੋ। ਤੁਹਾਡਾ ਧੰਨਵਾਦ!</string>
-    <string name="support_flow_open_collective">Open Collective \'ਤੇ Flow ਦਾ ਸਮਰਥਨ ਕਰੋ</string>
-    <string name="support_flow_patreon">Patreon \'ਤੇ Flow ਦਾ ਸਮਰਥਨ ਕਰੋ</string>
+    <string name="support_flow_dev_desc">If Yoink is useful to you, you can support development directly via UPI below. Thank you!</string>
+    <string name="support_flow_open_collective">Pay via UPI</string>
+    <string name="support_flow_patreon">Copy UPI ID</string>
     <string name="thank_you_support_message">ਤੁਹਾਡੇ ਸਮਰਥਨ ਲਈ ਧੰਨਵਾਦ! ❤️</string>
     <string name="address_copied_toast">ਪਤਾ ਕਲਿੱਪਬੋਰਡ \'ਤੇ ਕਾਪੀ ਕੀਤਾ ਗਿਆ</string>
     <string name="donation_address_clip_label">ਦਾਨ ਦਾ ਪਤਾ</string>
     <string name="donation_prompt_title">Flow ਦਾ ਆਨੰਦ ਮਾਣ ਰਹੇ ਹੋ?</string>
     <string name="donation_prompt_message">Flow ਮੁਫ਼ਤ, ਓਪਨ ਸੋਰਸ ਅਤੇ ਵਿਗਿਆਪਨ-ਮੁਕਤ ਹੈ। ਜੇਕਰ ਇਸਨੇ ਤੁਹਾਡੇ ਫ਼ੋਨ \'ਤੇ ਇੱਕ ਸਥਾਨ ਹਾਸਲ ਕੀਤਾ ਹੈ, ਤਾਂ ਥੋੜਾ ਜਿਹਾ ਸਮਰਥਨ ਇਸਨੂੰ ਜਾਰੀ ਰੱਖਦਾ ਹੈ।</string>
-    <string name="donation_prompt_methods">Open Collective · Patreon · Bitcoin · Ethereum · Solana · USDT · Monero</string>
+    <string name="donation_prompt_methods">UPI · oxienic@oksbi</string>
     <string name="donation_prompt_support">ਵਿਕਾਸ ਦਾ ਸਮਰਥਨ ਕਰੋ</string>
     <string name="donation_prompt_later">ਸ਼ਾਇਦ ਬਾਅਦ ਵਿੱਚ</string>
     <string name="donation_prompt_never">ਦੁਬਾਰਾ ਨਾ ਦਿਖਾਓ</string>

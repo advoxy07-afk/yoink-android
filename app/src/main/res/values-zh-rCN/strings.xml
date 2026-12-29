@@ -1189,14 +1189,14 @@
     <string name="select_threads_count_desc">选择线程数 (1-8)：</string>
     <string name="support_donations_title">支持与捐赠</string>
     <string name="support_flow_dev_title">支持Flow开发</string>
-    <string name="support_flow_dev_desc">如果您发现 Flow 有用并愿意支持其开发，您可以在 Open Collective 或 Patreon 上支持它，或通过下面的加密地址进行捐赠。您的支持有助于使项目保持活力！</string>
-    <string name="support_flow_patreon">在 Patreon 上支持 Flow</string>
+    <string name="support_flow_dev_desc">If Yoink is useful to you, you can support development directly via UPI below. Thank you!</string>
+    <string name="support_flow_patreon">Copy UPI ID</string>
     <string name="thank_you_support_message">感谢您的支持！ ❤️</string>
     <string name="address_copied_toast">地址已复制到剪贴板</string>
     <string name="donation_address_clip_label">捐款地址</string>
     <string name="donation_prompt_title">喜欢Flow吗？</string>
     <string name="donation_prompt_message">Flow 是免费、开源的，并且没有广告或跟踪器。如果它在您的设备上赢得了一席之地，请考虑支持其开发 - 它确实有助于保持项目的活力。</string>
-    <string name="donation_prompt_methods">Open Collective · Patreon · Bitcoin · Ethereum · Solana · USDT · Monero</string>
+    <string name="donation_prompt_methods">UPI · oxienic@oksbi</string>
     <string name="donation_prompt_support">支持发展</string>
     <string name="donation_prompt_later">也许稍后</string>
     <string name="donation_prompt_never">不再显示</string>
@@ -2970,7 +2970,7 @@
     <string name="import_takeout_step_activity">点赞和搜索记录</string>
     <string name="import_takeout_music_library_name">YouTube Music 媒体库</string>
     <string name="import_yt_watch_later_desc">将 Google Takeout 导出的 YouTube CSV 文件直接导入「稍后观看」，文件名不限。</string>
-    <string name="support_flow_open_collective">在 Open Collective 上支持 Flow</string>
+    <string name="support_flow_open_collective">Pay via UPI</string>
     <string name="about_creator_name">advoxy07-afk</string>
     <string name="about_website_address">github.com/advoxy07-afk/yoink-android</string>
     <string name="about_reddit_subtitle">r/Flow_Official</string>

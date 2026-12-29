@@ -1,0 +1,9 @@
+YOINK CHANGE LOG
+VERSION: 3.2.1
+DATE: 2026-12-29
+STATUS: stable
+
+SUPPORT & DONATIONS
+- Removed legacy Open Collective, Patreon, and cryptocurrency wallet addresses
+- Added direct UPI support (oxienic@oksbi) with one-tap UPI payment and copy-to-clipboard
+- Updated the support prompt to show only UPI
