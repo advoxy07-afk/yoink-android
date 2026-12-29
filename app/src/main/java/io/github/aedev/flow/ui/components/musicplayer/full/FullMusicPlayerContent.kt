@@ -3,6 +3,8 @@ package io.github.aedev.flow.ui.components.musicplayer.full
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -445,7 +447,8 @@ internal fun FullMusicPlayerContent(
                     modifier =
                         Modifier
                             .align(Alignment.TopEnd)
-                            .padding(top = 48.dp, end = 56.dp),
+                            .statusBarsPadding()
+                            .padding(top = 8.dp, end = 56.dp),
                 ) {
                     androidx.compose.material3.Text(
                         text = "Skins",
