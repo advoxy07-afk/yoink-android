@@ -62,6 +62,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -75,10 +76,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -162,9 +165,24 @@ fun BitChordNowPlayingScreen(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val view = LocalView.current
     val haptics = LocalHapticFeedback.current
+    LaunchedEffect(context) {
+        com.music.bitchord.ui.settings.BitChordMusicPrefs.ensureLoaded(context)
+    }
+    val musicPrefs by com.music.bitchord.ui.settings.BitChordMusicPrefs.settings.collectAsState()
     var showLyrics by rememberSaveable { mutableStateOf(false) }
     var showQualityDialog by rememberSaveable { mutableStateOf(false) }
+
+    DisposableEffect(view, musicPrefs.keepScreenOnPlayer, isActive, showLyrics) {
+        val prev = view.keepScreenOn
+        if (isActive && !showLyrics && musicPrefs.keepScreenOnPlayer) {
+            view.keepScreenOn = true
+        }
+        onDispose {
+            view.keepScreenOn = prev
+        }
+    }
 
     val activeTrack = uiState.currentTrack ?: track
     val artUrl = activeTrack.highResThumbnailUrl
@@ -229,7 +247,7 @@ fun BitChordNowPlayingScreen(
 
     // Smooth 60fps monotonic playhead for buttery word-by-word lyric sweep
     val lyricClock = remember(activeTrack.videoId) { ReChordLyricClock() }
-    var livePosMs by remember(activeTrack.videoId) { mutableStateOf(positionState.value) }
+    val livePosState = remember(activeTrack.videoId) { mutableLongStateOf(positionState.value) }
     LaunchedEffect(activeTrack.videoId, uiState.isPlaybackActive, isActive) {
         if (!isActive) return@LaunchedEffect
         while (true) {
@@ -239,7 +257,7 @@ fun BitChordNowPlayingScreen(
                 playing = uiState.isPlaybackActive,
                 nowNanos = now,
             )
-            livePosMs = lyricClock.currentMs(now)
+            livePosState.longValue = lyricClock.currentMs(now)
             androidx.compose.runtime.withFrameNanos { }
         }
     }
@@ -248,6 +266,7 @@ fun BitChordNowPlayingScreen(
     var isScrubbing by remember { mutableStateOf(false) }
     var scrubFraction by remember { mutableFloatStateOf(0f) }
     val durationMs = uiState.duration.coerceAtLeast(activeTrack.duration * 1000L).coerceAtLeast(0L)
+    val livePosMs = livePosState.longValue
     val displayedPosMs = if (isScrubbing && durationMs > 0L) (scrubFraction * durationMs).toLong() else livePosMs
     val progress =
         if (isScrubbing) {
@@ -272,10 +291,18 @@ fun BitChordNowPlayingScreen(
     }
     val outputName = rememberActiveOutputName(context, isActive)
 
-    // Pre-ensure lyrics loaded when player opens
+    // Pre-ensure lyrics loaded and apply default translation/romanization preferences on track load
     LaunchedEffect(activeTrack.videoId, isActive) {
-        if (isActive && uiState.syncedLyrics.isEmpty() && uiState.lyrics.isNullOrBlank()) {
-            onEnsureLyricsLoaded()
+        if (isActive) {
+            if (uiState.syncedLyrics.isEmpty() && uiState.lyrics.isNullOrBlank()) {
+                onEnsureLyricsLoaded()
+            }
+            if (musicPrefs.lyricsDefaultTranslation && !uiState.lyricsShowTranslation) {
+                onToggleTranslation(true)
+            }
+            if (musicPrefs.lyricsDefaultRomanization && !uiState.lyricsShowRomanization) {
+                onToggleRomanization(true)
+            }
         }
     }
 
@@ -289,8 +316,8 @@ fun BitChordNowPlayingScreen(
         // Dynamic BitChord blurred artwork backdrop (single pre-blurred layer!)
         BitChordArtworkBackdrop(
             mesh = mesh,
-            darkScrimAlpha = if (showLyrics) 0.34f else 0.22f,
-            useFullBlur = true,
+            darkScrimAlpha = if (showLyrics) musicPrefs.lyricsBackdropDimAlpha else musicPrefs.backdropDimAlpha,
+            useFullBlur = !musicPrefs.reduceDynamicBlur,
         )
 
         Column(
@@ -443,14 +470,18 @@ fun BitChordNowPlayingScreen(
                         Spacer(Modifier.height(18.dp))
 
                         // Single-line live word-synced lyric preview strip with '>' chevron
-                        BitChordCurrentLyricStrip(
-                            lines = uiState.syncedLyrics,
-                            plainLyrics = uiState.lyrics,
-                            positionMs = livePosMs + uiState.lyricsSyncOffsetMs,
-                            isLoading = uiState.isLyricsLoading,
-                            onClick = { showLyrics = true },
-                            modifier = Modifier.padding(horizontal = 24.dp),
-                        )
+                        if (musicPrefs.lyricsShowPreviewStrip) {
+                            BitChordCurrentLyricStrip(
+                                lines = uiState.syncedLyrics,
+                                plainLyrics = uiState.lyrics,
+                                positionMs = livePosMs + uiState.lyricsSyncOffsetMs,
+                                wordByWord = musicPrefs.lyricsWordByWord,
+                                smoothSweep = musicPrefs.lyricsSmoothSweep,
+                                isLoading = uiState.isLyricsLoading,
+                                onClick = { showLyrics = true },
+                                modifier = Modifier.padding(horizontal = 24.dp),
+                            )
+                        }
 
                         Spacer(Modifier.height(2.dp))
                     }
@@ -462,7 +493,7 @@ fun BitChordNowPlayingScreen(
                         lines = uiState.syncedLyrics,
                         plainLyrics = uiState.lyrics,
                         providerName = uiState.lyricsProviderName,
-                        positionMs = livePosMs,
+                        positionProvider = { livePosState.longValue },
                         syncOffsetMs = uiState.lyricsSyncOffsetMs,
                         isPlaying = uiState.isPlaybackActive,
                         isLoading = uiState.isLyricsLoading,
@@ -472,6 +503,7 @@ fun BitChordNowPlayingScreen(
                         hasTranslation = hasTranslation,
                         hasRomanization = hasRomanization,
                         statusBarTop = statusBarTop,
+                        musicSettings = musicPrefs,
                         onCollapse = { showLyrics = false },
                         onToggleLike = {
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -593,42 +625,43 @@ fun BitChordNowPlayingScreen(
                 Spacer(Modifier.height(if (showLyrics) 16.dp else 24.dp))
 
                 // Hardware Volume Slider row
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.VolumeDown,
-                        contentDescription = null,
-                        tint = Color.White.copy(alpha = 0.62f),
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    BitChordThinSlider(
-                        value = volumeFraction,
-                        onValueChange = { frac ->
-                            draggingVolume = true
-                            volumeFraction = frac
-                            val target = (frac * maxVolume).roundToInt().coerceIn(0, maxVolume)
-                            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
-                        },
-                        onValueChangeFinished = { draggingVolume = false },
-                        idleHeight = 5.5.dp,
-                        activeHeight = 9.dp,
-                        activeColor = Color.White.copy(alpha = 0.88f),
-                        inactiveColor = Color.White.copy(alpha = 0.24f),
-                        modifier = Modifier.weight(1f),
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
-                        contentDescription = null,
-                        tint = Color.White.copy(alpha = 0.62f),
-                        modifier = Modifier.size(18.dp),
-                    )
+                if (musicPrefs.showVolumeSlider) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.VolumeDown,
+                            contentDescription = null,
+                            tint = Color.White.copy(alpha = 0.62f),
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        BitChordThinSlider(
+                            value = volumeFraction,
+                            onValueChange = { frac ->
+                                draggingVolume = true
+                                volumeFraction = frac
+                                val target = (frac * maxVolume).roundToInt().coerceIn(0, maxVolume)
+                                audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+                            },
+                            onValueChangeFinished = { draggingVolume = false },
+                            idleHeight = 5.5.dp,
+                            activeHeight = 9.dp,
+                            activeColor = Color.White.copy(alpha = 0.88f),
+                            inactiveColor = Color.White.copy(alpha = 0.24f),
+                            modifier = Modifier.weight(1f),
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
+                            contentDescription = null,
+                            tint = Color.White.copy(alpha = 0.62f),
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
                 }
-
-                Spacer(Modifier.height(10.dp))
 
                 // Bottom Action Dock: Lyrics quote bubble | Joined Output/Skins pill | Queue+Badge
                 Row(
@@ -766,7 +799,7 @@ fun BitChordNowPlayingScreen(
                         textAlign = TextAlign.Center,
                         modifier = Modifier.clickable(onClick = onOpenOutput),
                     )
-                    if (fidelityReport.badgeLabel != "Detecting…") {
+                    if (musicPrefs.showAudioFidelityBadge && fidelityReport.badgeLabel != "Detecting…") {
                         val badgeAccent =
                             if (fidelityReport.tier.isLossless) Color(0xFF94E2D5) else Color.White.copy(alpha = 0.78f)
                         Box(
@@ -843,6 +876,8 @@ private fun BitChordCurrentLyricStrip(
     lines: List<LyricsEntry>,
     plainLyrics: String?,
     positionMs: Long,
+    wordByWord: Boolean,
+    smoothSweep: Boolean,
     isLoading: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -850,18 +885,25 @@ private fun BitChordCurrentLyricStrip(
     val activeIdx = remember(lines, positionMs) { findActiveLyricIndex(lines, positionMs, 0L) }
     val activeEntry = lines.getOrNull(activeIdx)
     val previewAnnotated =
-        remember(activeEntry, plainLyrics, isLoading, positionMs) {
+        remember(activeEntry, plainLyrics, isLoading, positionMs, wordByWord, smoothSweep) {
             when {
                 activeEntry != null && activeEntry.text.isNotBlank() -> {
                     val words = activeEntry.words
-                    if (!words.isNullOrEmpty()) {
+                    if (wordByWord && !words.isNullOrEmpty()) {
+                        val dim = Color.White.copy(alpha = 0.42f)
                         buildAnnotatedString {
                             words.forEachIndexed { i, w ->
-                                val lit = positionMs >= w.startTime
+                                val frac =
+                                    if (smoothSweep) {
+                                        BitChordLyricsSync.wordFillFraction(positionMs, w.startTime, w.endTime)
+                                    } else {
+                                        if (positionMs >= w.startTime) 1f else 0f
+                                    }
+                                val litColor = lerp(dim, Color.White, smootherStep(frac))
                                 withStyle(
                                     SpanStyle(
-                                        color = if (lit) Color.White else Color.White.copy(alpha = 0.45f),
-                                        fontWeight = if (lit) FontWeight.SemiBold else FontWeight.Medium,
+                                        color = litColor,
+                                        fontWeight = if (frac >= 0.45f) FontWeight.SemiBold else FontWeight.Medium,
                                     ),
                                 ) {
                                     append(w.text)
