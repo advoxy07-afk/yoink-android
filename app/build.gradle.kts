@@ -60,8 +60,12 @@ android {
         applicationId = "com.yoink.downloader"
         minSdk = 26
         targetSdk = 36
-        versionCode = 321
-        versionName = "3.2.1-yoink"
+        versionCode =
+            (project.findProperty("yoink.versionCode") as? String)?.toIntOrNull()
+                ?: 330
+        versionName =
+            (project.findProperty("yoink.versionName") as? String)?.takeIf { it.isNotBlank() }
+                ?: "3.3.0-yoink"
 
         buildConfigField("int", "NIGHTLY_RUN", "0")
         buildConfigField("String", "APP_LANGUAGE_TAGS", "\"${(listOf("en") + translatedLocaleTags()).joinToString(",")}\"")
@@ -110,8 +114,8 @@ android {
         create("github") {
             dimension = "version"
             isDefault = true
-            // Disable Flow's upstream auto-updater so Yoink never prompts to overwrite itself with Flow.
-            buildConfigField("Boolean", "UPDATER_ENABLED", "false")
+            // Yoink's own GitHub-only Update Center targeting advoxy07-afk/yoink-android.
+            buildConfigField("Boolean", "UPDATER_ENABLED", "true")
             buildConfigField("String", "DISCORD_APPLICATION_ID", "\"\"")
         }
         create("foss") {

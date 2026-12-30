@@ -13,6 +13,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.InstallMobile
+import androidx.compose.material.icons.outlined.Pause
+import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.ButtonDefaults
@@ -34,7 +36,7 @@ private val BarPadding = 20.dp
 private val BarSpacing = 12.dp
 private const val PERCENT = 100
 
-/** "Not now" or Cancel, then the one action the current stage offers, filling with download or install progress. */
+/** Context-aware action bar supporting Download, Pause, Resume, Cancel, Verify, Permission, Install & Retry. */
 @Composable
 internal fun UpdateActionBar(
     stage: UpdateStage,
@@ -50,17 +52,23 @@ internal fun UpdateActionBar(
             horizontalArrangement = Arrangement.spacedBy(BarSpacing, Alignment.End),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            val secondaryLabel =
+                when (stage) {
+                    is UpdateStage.Downloading, is UpdateStage.Paused -> stringResource(R.string.cancel)
+                    else -> stringResource(R.string.update_not_now)
+                }
             TextButton(
                 onClick = onSecondary,
                 enabled = stage !is UpdateStage.Installing,
                 modifier = Modifier.heightIn(min = ButtonDefaults.MediumContainerHeight),
             ) {
-                Text(stringResource(if (stage is UpdateStage.Downloading) R.string.cancel else R.string.update_not_now))
+                Text(secondaryLabel)
             }
             val action = stage.action()
             val fill =
                 when (stage) {
                     is UpdateStage.Downloading -> stage.progress ?: 0f
+                    is UpdateStage.Paused -> stage.progress ?: 0f
                     is UpdateStage.Installing -> stage.progress ?: 0f
                     else -> null
                 }
@@ -77,47 +85,58 @@ internal fun UpdateActionBar(
 }
 
 private class StageAction(
-    val labelRes: Int,
+    val textOverride: String? = null,
+    val labelRes: Int = 0,
     val icon: ImageVector?,
     val enabled: Boolean = true,
     val percent: Int? = null,
 ) {
     @Composable
-    fun label(): String = if (percent != null) stringResource(labelRes, percent) else stringResource(labelRes)
+    fun label(): String =
+        when {
+            textOverride != null -> textOverride
+            percent != null -> stringResource(labelRes, percent)
+            else -> stringResource(labelRes)
+        }
 }
 
 private fun UpdateStage.action(): StageAction =
     when (this) {
         UpdateStage.Available -> {
-            StageAction(R.string.update_action_download, Icons.Outlined.Download)
+            StageAction(labelRes = R.string.update_action_download, icon = Icons.Outlined.Download)
         }
 
         is UpdateStage.Downloading -> {
-            progress?.let { StageAction(R.string.update_action_downloading_percent, null, percent = (it * PERCENT).toInt()) }
-                ?: StageAction(R.string.update_action_downloading, null)
+            val text = progress?.let { "Pause (${(it * PERCENT).toInt()}%)" } ?: "Pause"
+            StageAction(textOverride = text, icon = Icons.Outlined.Pause)
+        }
+
+        is UpdateStage.Paused -> {
+            val text = progress?.let { "Resume (${(it * PERCENT).toInt()}%)" } ?: "Resume"
+            StageAction(textOverride = text, icon = Icons.Outlined.PlayArrow)
         }
 
         UpdateStage.Verifying -> {
-            StageAction(R.string.update_action_verifying, Icons.Outlined.VerifiedUser, enabled = false)
+            StageAction(labelRes = R.string.update_action_verifying, icon = Icons.Outlined.VerifiedUser, enabled = false)
         }
 
         UpdateStage.NeedsPermission -> {
-            StageAction(R.string.update_action_allow, Icons.AutoMirrored.Outlined.OpenInNew)
+            StageAction(labelRes = R.string.update_action_allow, icon = Icons.AutoMirrored.Outlined.OpenInNew)
         }
 
         UpdateStage.Ready -> {
-            StageAction(R.string.update_action_install, Icons.Outlined.InstallMobile)
+            StageAction(labelRes = R.string.update_action_install, icon = Icons.Outlined.InstallMobile)
         }
 
         UpdateStage.Confirming -> {
-            StageAction(R.string.update_action_finish, Icons.Outlined.InstallMobile)
+            StageAction(labelRes = R.string.update_action_finish, icon = Icons.Outlined.InstallMobile)
         }
 
         is UpdateStage.Installing -> {
-            StageAction(R.string.update_action_installing, null, enabled = false)
+            StageAction(labelRes = R.string.update_action_installing, icon = null, enabled = false)
         }
 
         is UpdateStage.Failed -> {
-            StageAction(R.string.action_retry, Icons.Outlined.Refresh)
+            StageAction(labelRes = R.string.action_retry, icon = Icons.Outlined.Refresh)
         }
     }

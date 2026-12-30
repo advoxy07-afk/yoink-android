@@ -130,7 +130,7 @@ internal fun SettingsHomeScreen(
                         onSaveHistoryChange = viewModel::setDeepFlowSaveToHistory,
                         onScrobbleChange = viewModel::setDeepFlowScrobble,
                         onShowOnSearchChange = viewModel::setDeepFlowOnSearch,
-                        onCheckForUpdates = viewModel::checkForUpdates,
+                        onCheckForUpdates = onOpenUpdate,
                     ),
             )
         }

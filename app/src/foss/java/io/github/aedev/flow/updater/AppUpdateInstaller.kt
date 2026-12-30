@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.flowOf
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** Foss builds never install updates themselves; their store does. */
+/** Foss builds never install updates themselves; their distribution store handles updates. */
 @Singleton
 class AppUpdateInstaller
     @Inject
@@ -20,11 +20,19 @@ class AppUpdateInstaller
 
         val isAvailable: Boolean = false
 
-        fun download(release: AppRelease) = Unit
+        fun download(
+            release: AppRelease,
+            resume: Boolean = false,
+        ) = Unit
 
-        fun cancel() = Unit
+        fun pause() = Unit
 
-        fun state(version: String): Flow<UpdateDownload> = flowOf(UpdateDownload.Idle)
+        fun cancel(version: String? = null) = Unit
+
+        fun state(
+            version: String,
+            expectedTotalBytes: Long = 0L,
+        ): Flow<UpdateDownload> = flowOf(UpdateDownload.Idle)
 
         fun canInstall(): Boolean = false
 

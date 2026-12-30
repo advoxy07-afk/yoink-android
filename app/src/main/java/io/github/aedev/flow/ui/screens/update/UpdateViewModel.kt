@@ -8,6 +8,8 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.aedev.flow.data.local.PlayerPreferences
 import io.github.aedev.flow.data.update.AppRelease
 import io.github.aedev.flow.data.update.ReleaseNotes
+import io.github.aedev.flow.data.update.UpdateChannel
+import io.github.aedev.flow.data.update.UpdateCheckStatus
 import io.github.aedev.flow.data.update.UpdateRepository
 import io.github.aedev.flow.data.update.parseReleaseNotes
 import io.github.aedev.flow.updater.AppUpdateInstaller
@@ -30,6 +32,10 @@ data class UpdateUiState(
     val notes: ReleaseNotes? = null,
     val stage: UpdateStage = UpdateStage.Available,
     val loading: Boolean = false,
+    val channel: UpdateChannel = UpdateChannel.STABLE,
+    val autoCheckEnabled: Boolean = true,
+    val lastCheckMs: Long = 0L,
+    val checkStatus: UpdateCheckStatus = UpdateCheckStatus.Idle,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -46,63 +52,100 @@ class UpdateViewModel
 
         val state: StateFlow<UpdateUiState> =
             combine(
-                updates.latest.flatMapLatest { release ->
-                    if (release == null) {
-                        flowOf(UpdateUiState())
-                    } else {
-                        val notes = parseReleaseNotes(release.notes)
-                        combine(
-                            installer.state(release.version),
-                            canInstall,
-                            installer.installPhase,
-                        ) { download, allowed, install ->
-                            UpdateUiState(release, notes, updateStage(download, allowed, install))
+                combine(
+                    updates.latest.flatMapLatest { release ->
+                        if (release == null) {
+                            flowOf(Triple<AppRelease?, ReleaseNotes?, UpdateStage>(null, null, UpdateStage.Available))
+                        } else {
+                            val notes = parseReleaseNotes(release.notes)
+                            combine(
+                                installer.state(release.version, release.apk?.sizeBytes ?: 0L),
+                                canInstall,
+                                installer.installPhase,
+                            ) { download, allowed, install ->
+                                Triple(release, notes, updateStage(download, allowed, install))
+                            }
                         }
-                    }
-                },
-                loading,
-            ) { state, isLoading -> state.copy(loading = isLoading && state.release == null) }
-                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), UpdateUiState(loading = loading.value))
+                    },
+                    loading,
+                    updates.channel,
+                ) { tuple, isLoading, ch -> Triple(tuple, isLoading, ch) },
+                updates.autoCheckEnabled,
+                updates.lastCheckMs,
+                updates.checkStatus,
+            ) { (tuple, isLoading, ch), autoCheck, lastMs, status ->
+                val (release, notes, stage) = tuple
+                UpdateUiState(
+                    release = release,
+                    notes = notes,
+                    stage = stage,
+                    loading = isLoading && release == null,
+                    channel = ch,
+                    autoCheckEnabled = autoCheck,
+                    lastCheckMs = lastMs,
+                    checkStatus = status,
+                )
+            }.stateIn(
+                viewModelScope,
+                SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
+                UpdateUiState(loading = loading.value),
+            )
 
         init {
             if (loading.value) {
-                viewModelScope.launch {
-                    runCatching { updates.fetch() }
-                    loading.value = false
-                }
+                checkNow()
             }
         }
 
-        /** Runs the action the current stage offers; the permission stage is handled by the screen. */
+        fun checkNow() {
+            viewModelScope.launch {
+                loading.value = true
+                runCatching { updates.fetch() }
+                loading.value = false
+            }
+        }
+
+        fun setChannel(channel: UpdateChannel) {
+            updates.setChannel(channel)
+            checkNow()
+        }
+
+        fun setAutoCheckEnabled(enabled: Boolean) {
+            updates.setAutoCheckEnabled(enabled)
+        }
+
+        /** Runs the primary action offered by the current stage (Download, Pause, Resume, Install, Retry). */
         fun primaryAction() {
             val current = state.value
             val release = current.release ?: return
             when (val stage = current.stage) {
-                UpdateStage.Available -> installer.download(release)
-                is UpdateStage.Failed -> if (stage.retriesInstall) install(release) else installer.download(release)
+                UpdateStage.Available -> installer.download(release, resume = false)
+                is UpdateStage.Downloading -> installer.pause()
+                is UpdateStage.Paused -> installer.download(release, resume = true)
+                is UpdateStage.Failed -> if (stage.retriesInstall) install(release) else installer.download(release, resume = true)
                 UpdateStage.Ready, UpdateStage.Confirming -> install(release)
                 else -> Unit
             }
         }
 
-        fun cancelDownload() = installer.cancel()
+        fun cancelDownload() {
+            installer.cancel(state.value.release?.version)
+        }
 
         fun installPermissionIntent(): Intent = installer.installPermissionIntent()
 
-        /** Android's confirmation for the waiting install, or null if there is none to show again. */
         fun confirmationIntent(): Intent? = installer.confirmationIntent()
 
         fun skip() {
             val release = state.value.release ?: return
             viewModelScope.launch { updates.skip(release.version) }
-            installer.cancel()
+            installer.cancel(release.version)
         }
 
         fun stopOpeningAtLaunch() {
             viewModelScope.launch { preferences.setUpdatePageOnLaunch(false) }
         }
 
-        /** Re-reads what may have changed while the user was in system settings or the installer. */
         fun onResume() {
             canInstall.value = installer.canInstall()
             installer.reconcile()
