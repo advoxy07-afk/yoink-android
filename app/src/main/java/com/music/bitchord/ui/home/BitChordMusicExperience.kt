@@ -51,6 +51,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DownloadDone
+import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Mic
@@ -60,6 +61,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -1427,7 +1429,7 @@ private fun BitChordLibraryTab(
                 var showMusicSettingsDialog by remember { mutableStateOf(false) }
                 var showSourcesDialog by remember { mutableStateOf(false) }
                 BitChordLibraryRow(
-                    Icons.Rounded.Settings,
+                    Icons.Rounded.Tune,
                     "Music & Lyrics Settings",
                     "Smooth lyrics · Now Playing · ReplayGain",
                     BitChordTokens.YoinkLavender,
@@ -1435,7 +1437,7 @@ private fun BitChordLibraryTab(
                     showMusicSettingsDialog = true
                 }
                 BitChordLibraryRow(
-                    Icons.Rounded.Settings,
+                    Icons.Rounded.Extension,
                     "Music Sources & Plugins",
                     "HTTP addons · Qobuz · Jellyfin · WebDAV · Priority",
                     Color.White.copy(alpha = 0.85f),
@@ -1578,18 +1580,40 @@ private fun BitChordSearchTab(
         }
         item {
             val ctx = androidx.compose.ui.platform.LocalContext.current
+            val keyboardController = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
             val scope = androidx.compose.runtime.rememberCoroutineScope()
             val resolver = remember(ctx) { io.github.aedev.flow.data.sources.SourceResolver.getInstance(ctx) }
             val hasExternal = remember(ctx) { resolver.hasEnabledExternalSources() }
             var extQuery by remember { mutableStateOf("") }
             var extLoading by remember { mutableStateOf(false) }
+            var extHasSearched by remember { mutableStateOf(false) }
+            var extError by remember { mutableStateOf<String?>(null) }
             var extResults by remember { mutableStateOf<List<io.github.aedev.flow.data.sources.SourceSearchResult>>(emptyList()) }
+
+            fun runExternalSearch() {
+                val trimmed = extQuery.trim()
+                if (trimmed.isBlank() || extLoading) return
+                keyboardController?.hide()
+                extLoading = true
+                extError = null
+                extHasSearched = true
+                scope.launch {
+                    val result = runCatching { resolver.searchExternalSources(trimmed) }
+                    result
+                        .onSuccess { hits -> extResults = hits }
+                        .onFailure { err ->
+                            extResults = emptyList()
+                            extError = err.message?.takeIf(String::isNotBlank) ?: "Couldn't reach enabled sources"
+                        }
+                    extLoading = false
+                }
+            }
 
             val searchMusicPrefs by com.music.bitchord.ui.settings.BitChordMusicPrefs.settings.collectAsState()
             if (searchMusicPrefs.enableExternalSourceSearch && hasExternal) {
                 Column(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = PageGutter).padding(bottom = 20.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = PageGutter).padding(bottom = 22.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Text(
                         text = "PLUGINS & REMOTE SOURCES",
@@ -1603,27 +1627,131 @@ private fun BitChordSearchTab(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        androidx.compose.material3.OutlinedTextField(
-                            value = extQuery,
-                            onValueChange = { extQuery = it },
-                            placeholder = { Text("Search Addons, Qobuz, Jellyfin, WebDAV…", fontSize = 13.sp) },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f),
-                        )
-                        androidx.compose.material3.Button(
-                            enabled = extQuery.isNotBlank() && !extLoading,
-                            onClick = {
-                                extLoading = true
-                                scope.launch {
-                                    extResults = resolver.searchExternalSources(extQuery.trim())
-                                    extLoading = false
-                                }
-                            },
+                        Row(
+                            modifier =
+                                Modifier
+                                    .weight(1f)
+                                    .height(44.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(Color.White.copy(alpha = 0.09f))
+                                    .border(0.6.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
+                                    .padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text(if (extLoading) "…" else "Go")
+                            Icon(
+                                imageVector = Icons.Rounded.Search,
+                                contentDescription = null,
+                                tint = Color.White.copy(alpha = 0.52f),
+                                modifier = Modifier.size(18.dp),
+                            )
+                            androidx.compose.foundation.text.BasicTextField(
+                                value = extQuery,
+                                onValueChange = { extQuery = it },
+                                singleLine = true,
+                                textStyle =
+                                    androidx.compose.ui.text.TextStyle(
+                                        color = Color.White,
+                                        fontSize = 14.sp,
+                                    ),
+                                cursorBrush = androidx.compose.ui.graphics.SolidColor(BitChordTokens.YoinkLavender),
+                                keyboardOptions =
+                                    androidx.compose.foundation.text.KeyboardOptions(
+                                        imeAction = androidx.compose.ui.text.input.ImeAction.Search,
+                                    ),
+                                keyboardActions =
+                                    androidx.compose.foundation.text.KeyboardActions(
+                                        onSearch = { runExternalSearch() },
+                                    ),
+                                modifier = Modifier.weight(1f),
+                                decorationBox = { innerTextField ->
+                                    Box(contentAlignment = Alignment.CenterStart) {
+                                        if (extQuery.isEmpty()) {
+                                            Text(
+                                                text = "Search Addons, Qobuz, Jellyfin, WebDAV…",
+                                                color = Color.White.copy(alpha = 0.42f),
+                                                fontSize = 13.5.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        innerTextField()
+                                    }
+                                },
+                            )
+                            if (extQuery.isNotEmpty()) {
+                                Box(
+                                    modifier =
+                                        Modifier
+                                            .size(22.dp)
+                                            .clip(CircleShape)
+                                            .background(Color.White.copy(alpha = 0.14f))
+                                            .clickable {
+                                                extQuery = ""
+                                                extResults = emptyList()
+                                                extError = null
+                                                extHasSearched = false
+                                            },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = "Clear",
+                                        tint = Color.White.copy(alpha = 0.85f),
+                                        modifier = Modifier.size(13.dp),
+                                    )
+                                }
+                            }
+                        }
+                        Box(
+                            modifier =
+                                Modifier
+                                    .height(44.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(
+                                        if (extQuery.isNotBlank() && !extLoading) {
+                                            BitChordTokens.YoinkLavender
+                                        } else {
+                                            Color.White.copy(alpha = 0.10f)
+                                        },
+                                    ).clickable(enabled = extQuery.isNotBlank() && !extLoading) {
+                                        runExternalSearch()
+                                    }.padding(horizontal = 16.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (extLoading) {
+                                CircularProgressIndicator(
+                                    color = Color.White,
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            } else {
+                                Text(
+                                    text = "Search",
+                                    color = if (extQuery.isNotBlank()) Color(0xFF14141B) else Color.White.copy(alpha = 0.45f),
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
                         }
                     }
-                    extResults.take(12).forEach { hit ->
+                    extError?.let { msg ->
+                        Text(
+                            text = msg,
+                            color = Color(0xFFF38BA8),
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        )
+                    }
+                    if (!extLoading && extError == null && extHasSearched && extResults.isEmpty()) {
+                        Text(
+                            text = "No matching tracks found across enabled sources.",
+                            color = Color.White.copy(alpha = 0.56f),
+                            fontSize = 12.5.sp,
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+                        )
+                    }
+                    extResults.take(15).forEach { hit ->
                         val asTrack =
                             MusicTrack(
                                 videoId = hit.mediaId,
@@ -1633,12 +1761,14 @@ private fun BitChordSearchTab(
                                 thumbnailUrl = hit.artworkUrl,
                                 duration = hit.durationSec,
                             )
+                        val qualityAccent = if (hit.advertisedQuality.isLossless) Color(0xFF94E2D5) else BitChordTokens.YoinkLavender
                         Row(
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(Color(0xFF1A1A22))
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color(0xFF16161E))
+                                    .border(0.5.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(12.dp))
                                     .clickable {
                                         val queue =
                                             extResults.map { r ->
@@ -1652,20 +1782,39 @@ private fun BitChordSearchTab(
                                                 )
                                             }
                                         onSongClick(asTrack, queue, hit.sourceName)
-                                    }.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    }.padding(horizontal = 10.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
+                            AsyncImage(
+                                model = hit.artworkUrl,
+                                contentDescription = hit.title,
+                                contentScale = ContentScale.Crop,
+                                modifier =
+                                    Modifier
+                                        .size(44.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(Color.White.copy(alpha = 0.08f)),
+                            )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(hit.title, color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text("${hit.artist.ifBlank { "Unknown" }} · ${hit.sourceName}", color = Color.White.copy(alpha = 0.62f), fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
-                            Text(
-                                text = hit.advertisedQuality.label,
-                                color = if (hit.advertisedQuality.isLossless) Color(0xFF94E2D5) else BitChordTokens.YoinkLavender,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            )
+                            Box(
+                                modifier =
+                                    Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(qualityAccent.copy(alpha = 0.14f))
+                                        .padding(horizontal = 7.dp, vertical = 3.dp),
+                            ) {
+                                Text(
+                                    text = hit.advertisedQuality.label,
+                                    color = qualityAccent,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                )
+                            }
                         }
                     }
                 }
