@@ -69,9 +69,14 @@ class AppUpdateInstaller
 
         val isAvailable: Boolean = true
 
-        fun download(release: AppRelease) {
+        fun download(
+            release: AppRelease,
+            resume: Boolean = false,
+        ) {
             val apk = release.apk ?: return
-            UpdateFiles.clean(context, keepVersion = null)
+            if (!resume) {
+                UpdateFiles.clean(context, keepVersion = null)
+            }
             val request =
                 OneTimeWorkRequestBuilder<UpdateDownloadWorker>()
                     .setInputData(
@@ -79,6 +84,7 @@ class AppUpdateInstaller
                             UpdateDownloadWorker.KEY_URL to apk.url,
                             UpdateDownloadWorker.KEY_SHA256 to apk.sha256,
                             UpdateDownloadWorker.KEY_VERSION to release.version,
+                            UpdateDownloadWorker.KEY_EXPECTED_SIZE to apk.sizeBytes,
                         ),
                     ).addTag(tagFor(release.version))
                     .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
@@ -88,25 +94,52 @@ class AppUpdateInstaller
             WorkManager.getInstance(context).enqueueUniqueWork(WORK_NAME, ExistingWorkPolicy.REPLACE, request)
         }
 
-        fun cancel() {
+        /** Pauses the active download while preserving its `.part` file for HTTP Range resume. */
+        fun pause() {
             WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME)
         }
 
-        fun state(version: String): Flow<UpdateDownload> =
+        fun cancel(version: String? = null) {
+            WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME)
+            if (version != null) {
+                UpdateFiles.partFile(context, version).delete()
+            } else {
+                UpdateFiles.clean(context, keepVersion = null)
+            }
+        }
+
+        fun state(
+            version: String,
+            expectedTotalBytes: Long = 0L,
+        ): Flow<UpdateDownload> =
             WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(WORK_NAME).map { infos ->
                 val info = infos.lastOrNull { tagFor(version) in it.tags }
                 val ready = UpdateFiles.apkFile(context, version).exists()
+                val part = UpdateFiles.partFile(context, version)
                 when (info?.state) {
                     WorkInfo.State.RUNNING -> {
                         if (info.progress.getString(UpdateDownloadWorker.KEY_PHASE) == UpdateDownloadWorker.PHASE_VERIFY) {
                             UpdateDownload.Verifying
                         } else {
-                            UpdateDownload.Running(info.progress.getFloat(UpdateDownloadWorker.KEY_PROGRESS, -1f).takeIf { it >= 0f })
+                            val prog = info.progress.getFloat(UpdateDownloadWorker.KEY_PROGRESS, -1f).takeIf { it >= 0f }
+                            val down = info.progress.getLong(UpdateDownloadWorker.KEY_DOWNLOADED_BYTES, 0L)
+                            val tot = info.progress.getLong(UpdateDownloadWorker.KEY_TOTAL_BYTES, expectedTotalBytes)
+                            UpdateDownload.Running(prog, down, tot)
                         }
                     }
 
                     WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED -> {
-                        UpdateDownload.Running(null)
+                        UpdateDownload.Running(null, part.length().coerceAtLeast(0L), expectedTotalBytes)
+                    }
+
+                    WorkInfo.State.CANCELLED -> {
+                        val partialBytes = if (part.exists()) part.length() else 0L
+                        if (partialBytes > 0L) {
+                            val prog = if (expectedTotalBytes > 0L) (partialBytes.toFloat() / expectedTotalBytes).coerceIn(0f, 1f) else null
+                            UpdateDownload.Paused(prog, partialBytes, expectedTotalBytes)
+                        } else {
+                            UpdateDownload.Idle
+                        }
                     }
 
                     WorkInfo.State.FAILED -> {
@@ -115,7 +148,15 @@ class AppUpdateInstaller
                     }
 
                     else -> {
-                        if (ready) UpdateDownload.Ready else UpdateDownload.Idle
+                        when {
+                            ready -> UpdateDownload.Ready
+                            part.exists() && part.length() > 0L -> {
+                                val partialBytes = part.length()
+                                val prog = if (expectedTotalBytes > 0L) (partialBytes.toFloat() / expectedTotalBytes).coerceIn(0f, 1f) else null
+                                UpdateDownload.Paused(prog, partialBytes, expectedTotalBytes)
+                            }
+                            else -> UpdateDownload.Idle
+                        }
                     }
                 }
             }
@@ -147,8 +188,9 @@ class AppUpdateInstaller
                     PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
                         setAppPackageName(context.packageName)
                         setSize(apk.length())
+                        // Always require explicit user consent via Android's native install confirmation dialog.
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                            setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+                            setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_REQUIRED)
                         }
                     }
                 var id: Int? = null

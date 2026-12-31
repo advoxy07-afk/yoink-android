@@ -6,12 +6,20 @@ import io.github.aedev.flow.data.update.UpdateFailure
 
 const val UPDATE_ROUTE = "update"
 
-/** What the update page's action bar offers next. */
+/** What the Update Center action bar offers next. */
 sealed interface UpdateStage {
     data object Available : UpdateStage
 
     data class Downloading(
         val progress: Float?,
+        val downloadedBytes: Long = 0L,
+        val totalBytes: Long = 0L,
+    ) : UpdateStage
+
+    data class Paused(
+        val progress: Float?,
+        val downloadedBytes: Long = 0L,
+        val totalBytes: Long = 0L,
     ) : UpdateStage
 
     data object Verifying : UpdateStage
@@ -35,11 +43,7 @@ sealed interface UpdateStage {
     ) : UpdateStage
 }
 
-/**
- * The stage for a download state. A finished download still needs Flow to be allowed to install
- * apps, an install in progress keeps the page locked, a waiting confirmation can be shown again,
- * and an install the system rejected keeps its reason and is offered again as a retry.
- */
+/** Maps download + permission + install session states into one deterministic [UpdateStage]. */
 internal fun updateStage(
     download: UpdateDownload,
     canInstall: Boolean,
@@ -51,7 +55,11 @@ internal fun updateStage(
         }
 
         is UpdateDownload.Running -> {
-            UpdateStage.Downloading(download.progress)
+            UpdateStage.Downloading(download.progress, download.downloadedBytes, download.totalBytes)
+        }
+
+        is UpdateDownload.Paused -> {
+            UpdateStage.Paused(download.progress, download.downloadedBytes, download.totalBytes)
         }
 
         UpdateDownload.Verifying -> {

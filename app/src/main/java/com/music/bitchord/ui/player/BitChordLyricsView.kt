@@ -1,17 +1,29 @@
 /*
- * Authentic BitChord Synchronized Lyrics panel matching Screenshot 3:
- * compact artwork header, large bold word-by-word swept lyrics with progressive
- * distance blur/fade, smooth centered auto-scroll, tap-to-seek, circular
- * translate / romanize / sync pills, and underlined provider attribution.
+ * Authentic BitChord Synchronized Lyrics panel:
+ * compact artwork header, large bold word-by-word swept lyrics with smooth
+ * continuous fill interpolation, non-fighting centered auto-scroll, seek snap,
+ * track-change reset, floating "Sync" return pill, tap-to-seek, fine/coarse
+ * offset stepper, share action, translate/romanize pills, and provider link.
+ *
+ * Performance architecture: accepts `positionProvider: () -> Long` instead of a
+ * raw `Long` so high-frequency 60fps playhead ticks ONLY invalidate the active
+ * lyric row and a `derivedStateOf` index tracker — eliminating whole-list
+ * recomposition and scroll jitter.
  *
  * Adapted from BitChord (https://github.com/TeamBitChord/BitChord) — GPL-3.0 License.
  */
 package com.music.bitchord.ui.player
 
+import android.content.Intent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -35,16 +47,24 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,7 +77,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -72,10 +95,12 @@ import coil3.compose.AsyncImage
 import com.music.bitchord.ui.graphics.FADE_CURVE_STOPS
 import com.music.bitchord.ui.graphics.smootherStep
 import com.music.bitchord.ui.icons.BitChordIcons
+import com.music.bitchord.ui.settings.BitChordMusicSettings
 import io.github.aedev.flow.data.lyrics.LyricsEntry
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.ui.components.musicplayer.rechord.findActiveLyricIndex
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 @Composable
@@ -85,7 +110,7 @@ internal fun BitChordLyricsPanel(
     lines: List<LyricsEntry>,
     plainLyrics: String?,
     providerName: String,
-    positionMs: Long,
+    positionProvider: () -> Long,
     syncOffsetMs: Long,
     isPlaying: Boolean,
     isLoading: Boolean,
@@ -95,6 +120,7 @@ internal fun BitChordLyricsPanel(
     hasTranslation: Boolean,
     hasRomanization: Boolean,
     statusBarTop: Dp,
+    musicSettings: BitChordMusicSettings = BitChordMusicSettings(),
     onCollapse: () -> Unit,
     onToggleLike: () -> Unit,
     onOpenMore: () -> Unit,
@@ -104,32 +130,90 @@ internal fun BitChordLyricsPanel(
     onOpenSources: () -> Unit,
     onAdjustOffsetMs: (Long) -> Unit,
 ) {
+    val context = LocalContext.current
+    val view = LocalView.current
+    val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
-    val effectivePosMs = positionMs + syncOffsetMs
-    val activeIndex = remember(lines, effectivePosMs) { findActiveLyricIndex(lines, effectivePosMs, 0L) }
 
-    var userBrowsing by remember { mutableStateOf(false) }
+    // Keep screen awake while reading lyrics if opted in
+    DisposableEffect(view, musicSettings.keepScreenOnLyrics) {
+        val prev = view.keepScreenOn
+        if (musicSettings.keepScreenOnLyrics) {
+            view.keepScreenOn = true
+        }
+        onDispose {
+            view.keepScreenOn = prev
+        }
+    }
+
+    val currentPosProvider by rememberUpdatedState(positionProvider)
+    val currentSyncOffset by rememberUpdatedState(syncOffsetMs)
+    val effectivePosProvider = remember { { currentPosProvider() + currentSyncOffset } }
+
+    // Only invalidates when the ACTIVE LINE INDEX actually changes (not 60 times/sec!)
+    val activeIndex by remember(lines) {
+        derivedStateOf {
+            if (lines.isEmpty()) -1 else findActiveLyricIndex(lines, effectivePosProvider(), 0L)
+        }
+    }
+
+    var userBrowsing by remember(track.videoId) { mutableStateOf(false) }
     var showOffsetControls by remember { mutableStateOf(false) }
+    var lastScrolledIndex by remember(track.videoId) { mutableIntStateOf(-1) }
+    var lastEffectivePosMs by remember(track.videoId) { mutableLongStateOf(effectivePosProvider()) }
 
-    // Detect manual scrolling so auto-scroll doesn't fight the user
-    LaunchedEffect(listState.isScrollInProgress) {
+    // Reset scroll & state cleanly whenever the track changes
+    LaunchedEffect(track.videoId) {
+        userBrowsing = false
+        lastScrolledIndex = -1
+        lastEffectivePosMs = effectivePosProvider()
+        runCatching { listState.scrollToItem(0, 0) }
+    }
+
+    // Detect manual scrolling with a non-fighting grace window
+    LaunchedEffect(listState.isScrollInProgress, musicSettings.lyricsAutoScroll) {
         if (listState.isScrollInProgress) {
             userBrowsing = true
-        } else if (userBrowsing) {
-            delay(3200L)
+        } else if (userBrowsing && musicSettings.lyricsAutoScroll) {
+            delay(BitChordLyricsSync.MANUAL_SCROLL_GRACE_MS)
             userBrowsing = false
         }
     }
 
-    // Keep the currently sung lyric line comfortably positioned near upper-middle (Screenshot 3!)
-    LaunchedEffect(activeIndex, userBrowsing, lines.size) {
-        if (!userBrowsing && lines.isNotEmpty() && activeIndex >= 0) {
-            val target = (activeIndex - 1).coerceAtLeast(0)
+    // Smooth auto-scroll on line change; immediate snap on intentional seek jump
+    LaunchedEffect(activeIndex, userBrowsing, lines.size, musicSettings.lyricsAutoScroll) {
+        val nowPos = effectivePosProvider()
+        val jumped = BitChordLyricsSync.isSeekJump(lastEffectivePosMs, nowPos)
+        lastEffectivePosMs = nowPos
+
+        if (
+            BitChordLyricsSync.shouldScrollToActive(
+                activeIndex = activeIndex,
+                lastScrolledIndex = lastScrolledIndex,
+                lineCount = lines.size,
+                userBrowsing = userBrowsing,
+                autoScrollEnabled = musicSettings.lyricsAutoScroll,
+            )
+        ) {
+            val target = BitChordLyricsSync.scrollTargetIndex(activeIndex)
+            lastScrolledIndex = activeIndex
             runCatching {
-                listState.animateScrollToItem(index = target, scrollOffset = 0)
+                if (jumped) {
+                    listState.scrollToItem(index = target, scrollOffset = 0)
+                } else {
+                    listState.animateScrollToItem(index = target, scrollOffset = 0)
+                }
             }
         }
     }
+
+    val blurAllowed = musicSettings.lyricsBlurInactive && !musicSettings.reduceDynamicBlur
+    val fontScale = musicSettings.lyricsFontScale
+    val baseFontSp = (27f * fontScale).sp
+    val baseLineHeightSp = (33f * fontScale).sp
+    val plainFontSp = (24f * fontScale).sp
+    val plainLineHeightSp = (31f * fontScale).sp
+    val canShare = lines.isNotEmpty() || !plainLyrics.isNullOrBlank()
 
     Column(
         modifier = Modifier.fillMaxSize().padding(top = statusBarTop),
@@ -153,7 +237,7 @@ internal fun BitChordLyricsPanel(
             )
         }
 
-        // Compact header row (matches Screenshot 3: small rounded square art + [E] Title + Artist + Star + More)
+        // Compact header row
         Row(
             modifier =
                 Modifier
@@ -241,125 +325,203 @@ internal fun BitChordLyricsPanel(
             modifier =
                 Modifier
                     .weight(1f)
-                    .fillMaxWidth()
-                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                    .drawWithContent {
-                        drawContent()
-                        // Top fade
-                        drawRect(
-                            brush =
-                                Brush.verticalGradient(
-                                    colorStops =
-                                        Array(FADE_CURVE_STOPS + 1) { i ->
-                                            val t = i / FADE_CURVE_STOPS.toFloat()
-                                            t to Color.Black.copy(alpha = smootherStep(t))
-                                        },
-                                    startY = 0f,
-                                    endY = size.height * 0.12f,
-                                ),
-                            blendMode = BlendMode.DstIn,
-                        )
-                        // Bottom fade
-                        drawRect(
-                            brush =
-                                Brush.verticalGradient(
-                                    colorStops =
-                                        Array(FADE_CURVE_STOPS + 1) { i ->
-                                            val t = i / FADE_CURVE_STOPS.toFloat()
-                                            t to Color.Black.copy(alpha = 1f - smootherStep(t))
-                                        },
-                                    startY = size.height * 0.84f,
-                                    endY = size.height,
-                                ),
-                            blendMode = BlendMode.DstIn,
-                        )
-                    },
+                    .fillMaxWidth(),
         ) {
-            when {
-                lines.isNotEmpty() -> {
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 28.dp, bottom = 100.dp),
-                        verticalArrangement = Arrangement.spacedBy(20.dp),
-                    ) {
-                        itemsIndexed(lines, key = { idx, entry -> "${idx}_${entry.time}" }) { idx, entry ->
-                            val distance = if (activeIndex >= 0) abs(idx - activeIndex) else idx
-                            val isActiveLine = idx == activeIndex
-                            BitChordLyricRow(
-                                entry = entry,
-                                isActive = isActiveLine,
-                                distanceFromActive = distance,
-                                isPast = activeIndex >= 0 && idx < activeIndex,
-                                positionMs = effectivePosMs,
-                                showTranslation = showTranslation,
-                                showRomanization = showRomanization,
-                                blurInactive = !userBrowsing && isPlaying,
-                                onClick = { onSeekToLine(entry.time) },
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                        .drawWithContent {
+                            drawContent()
+                            drawRect(
+                                brush =
+                                    Brush.verticalGradient(
+                                        colorStops =
+                                            Array(FADE_CURVE_STOPS + 1) { i ->
+                                                val t = i / FADE_CURVE_STOPS.toFloat()
+                                                t to Color.Black.copy(alpha = smootherStep(t))
+                                            },
+                                        startY = 0f,
+                                        endY = size.height * 0.11f,
+                                    ),
+                                blendMode = BlendMode.DstIn,
                             )
+                            drawRect(
+                                brush =
+                                    Brush.verticalGradient(
+                                        colorStops =
+                                            Array(FADE_CURVE_STOPS + 1) { i ->
+                                                val t = i / FADE_CURVE_STOPS.toFloat()
+                                                t to Color.Black.copy(alpha = 1f - smootherStep(t))
+                                            },
+                                        startY = size.height * 0.85f,
+                                        endY = size.height,
+                                    ),
+                                blendMode = BlendMode.DstIn,
+                            )
+                        },
+            ) {
+                when {
+                    lines.isNotEmpty() -> {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 30.dp, bottom = 108.dp),
+                            verticalArrangement = Arrangement.spacedBy(20.dp),
+                        ) {
+                            itemsIndexed(
+                                items = lines,
+                                key = { idx, entry -> "${idx}_${entry.time}" },
+                                contentType = { _, _ -> "lyric_line" },
+                            ) { idx, entry ->
+                                val distance = if (activeIndex >= 0) abs(idx - activeIndex) else idx
+                                val isActiveLine = idx == activeIndex
+                                BitChordLyricRow(
+                                    entry = entry,
+                                    isActive = isActiveLine,
+                                    distanceFromActive = distance,
+                                    isPast = activeIndex >= 0 && idx < activeIndex,
+                                    positionProvider = effectivePosProvider,
+                                    wordByWord = musicSettings.lyricsWordByWord,
+                                    smoothSweep = musicSettings.lyricsSmoothSweep,
+                                    fontSizeSp = baseFontSp.value,
+                                    lineHeightSp = baseLineHeightSp.value,
+                                    showTranslation = showTranslation,
+                                    showRomanization = showRomanization,
+                                    blurInactive = blurAllowed && !userBrowsing && isPlaying,
+                                    onClick = {
+                                        lastEffectivePosMs = entry.time
+                                        userBrowsing = false
+                                        onSeekToLine(entry.time)
+                                    },
+                                )
+                            }
                         }
                     }
-                }
-                !plainLyrics.isNullOrBlank() -> {
-                    val plainLines = remember(plainLyrics) { plainLyrics.lines().filter { it.isNotBlank() } }
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 32.dp, bottom = 96.dp),
-                        verticalArrangement = Arrangement.spacedBy(18.dp),
-                    ) {
-                        itemsIndexed(plainLines) { _, line ->
-                            Text(
-                                text = line,
-                                color = Color.White.copy(alpha = 0.84f),
-                                fontSize = 25.sp,
-                                lineHeight = 31.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = (-0.4).sp,
-                            )
+                    !plainLyrics.isNullOrBlank() -> {
+                        val plainLines = remember(plainLyrics) { BitChordLyricsSync.splitPlainLyrics(plainLyrics) }
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 32.dp, bottom = 96.dp),
+                            verticalArrangement = Arrangement.spacedBy(18.dp),
+                        ) {
+                            itemsIndexed(plainLines, key = { idx, _ -> "plain_$idx" }) { _, line ->
+                                Text(
+                                    text = line,
+                                    color = Color.White.copy(alpha = 0.86f),
+                                    fontSize = plainFontSp,
+                                    lineHeight = plainLineHeightSp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = (-0.4).sp,
+                                )
+                            }
                         }
                     }
-                }
-                isLoading -> {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            CircularProgressIndicator(color = Color.White.copy(alpha = 0.85f), strokeWidth = 2.5.dp, modifier = Modifier.size(28.dp))
-                            Text("Finding synchronized lyrics…", color = Color.White.copy(alpha = 0.65f), fontSize = 14.sp)
-                        }
-                    }
-                }
-                else -> {
-                    Box(Modifier.fillMaxSize().padding(horizontal = 32.dp), contentAlignment = Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Icon(
-                                imageVector = BitChordIcons.LyricsQuote,
-                                contentDescription = null,
-                                tint = Color.White.copy(alpha = 0.35f),
-                                modifier = Modifier.size(38.dp),
-                            )
-                            Text(
-                                text = "Lyrics not available for this track",
-                                color = Color.White.copy(alpha = 0.76f),
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Box(
-                                modifier =
-                                    Modifier
-                                        .clip(CircleShape)
-                                        .background(Color.White.copy(alpha = 0.16f))
-                                        .clickable(onClick = onOpenSources)
-                                        .padding(horizontal = 18.dp, vertical = 9.dp),
+                    isLoading -> {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                Text("Search lyrics sources", color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+                                CircularProgressIndicator(
+                                    color = Color.White.copy(alpha = 0.85f),
+                                    strokeWidth = 2.5.dp,
+                                    modifier = Modifier.size(28.dp),
+                                )
+                                Text(
+                                    "Finding synchronized lyrics…",
+                                    color = Color.White.copy(alpha = 0.65f),
+                                    fontSize = 14.sp,
+                                )
+                            }
+                        }
+                    }
+                    else -> {
+                        Box(Modifier.fillMaxSize().padding(horizontal = 32.dp), contentAlignment = Alignment.Center) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Icon(
+                                    imageVector = BitChordIcons.LyricsQuote,
+                                    contentDescription = null,
+                                    tint = Color.White.copy(alpha = 0.35f),
+                                    modifier = Modifier.size(38.dp),
+                                )
+                                Text(
+                                    text = "Lyrics not available for this track",
+                                    color = Color.White.copy(alpha = 0.76f),
+                                    fontSize = 17.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Box(
+                                    modifier =
+                                        Modifier
+                                            .clip(CircleShape)
+                                            .background(Color.White.copy(alpha = 0.16f))
+                                            .clickable(onClick = onOpenSources)
+                                            .padding(horizontal = 18.dp, vertical = 9.dp),
+                                ) {
+                                    Text(
+                                        "Search lyrics sources",
+                                        color = Color.White,
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.Medium,
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
+
+            // Floating "Sync" return pill when the user scrolls away from the active line
+            androidx.compose.animation.AnimatedVisibility(
+                visible = userBrowsing && lines.isNotEmpty() && activeIndex >= 0,
+                enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { it / 2 },
+                exit = fadeOut(tween(160)) + slideOutVertically(tween(180)) { it / 2 },
+                modifier =
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 10.dp),
+            ) {
+                Row(
+                    modifier =
+                        Modifier
+                            .clip(CircleShape)
+                            .background(Color(0xD91A1A22))
+                            .border(0.75.dp, BitChordTokens.YoinkLavender.copy(alpha = 0.48f), CircleShape)
+                            .clickable {
+                                userBrowsing = false
+                                val target = BitChordLyricsSync.scrollTargetIndex(activeIndex)
+                                lastScrolledIndex = activeIndex
+                                scope.launch {
+                                    runCatching { listState.animateScrollToItem(target, 0) }
+                                }
+                            }
+                            .padding(horizontal = 14.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.MyLocation,
+                        contentDescription = null,
+                        tint = BitChordTokens.YoinkLavender,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Text(
+                        text = "Sync",
+                        color = Color.White,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
         }
 
-        // Inline sync offset adjustment bar (when tuned)
-        if (showOffsetControls) {
+        // Inline sync offset adjustment stepper
+        AnimatedVisibility(visible = showOffsetControls) {
             Row(
                 modifier =
                     Modifier
@@ -367,37 +529,34 @@ internal fun BitChordLyricsPanel(
                         .padding(horizontal = 24.dp, vertical = 4.dp)
                         .clip(CircleShape)
                         .background(Color.White.copy(alpha = 0.14f))
-                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                        .border(0.5.dp, Color.White.copy(alpha = 0.10f), CircleShape)
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Sync offset", color = Color.White.copy(alpha = 0.78f), fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "-0.2s",
-                        color = Color.White,
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.clickable { onAdjustOffsetMs(-200L) }.padding(horizontal = 6.dp, vertical = 2.dp),
-                    )
-                    Text(
-                        "${if (syncOffsetMs >= 0) "+" else ""}${syncOffsetMs / 1000.0}s",
-                        color = BitChordTokens.YoinkLavender,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(
-                        "+0.2s",
-                        color = Color.White,
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.clickable { onAdjustOffsetMs(200L) }.padding(horizontal = 6.dp, vertical = 2.dp),
-                    )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OffsetChip("-0.5s") { onAdjustOffsetMs(-BitChordLyricsSync.OFFSET_STEP_COARSE_MS) }
+                    OffsetChip("-0.1s") { onAdjustOffsetMs(-BitChordLyricsSync.OFFSET_STEP_FINE_MS) }
+                }
+                Text(
+                    text = BitChordLyricsSync.formatOffsetLabel(syncOffsetMs),
+                    color = if (syncOffsetMs == 0L) Color.White.copy(alpha = 0.80f) else BitChordTokens.YoinkLavender,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier =
+                        Modifier
+                            .clip(CircleShape)
+                            .clickable(enabled = syncOffsetMs != 0L) { onAdjustOffsetMs(-syncOffsetMs) }
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OffsetChip("+0.1s") { onAdjustOffsetMs(BitChordLyricsSync.OFFSET_STEP_FINE_MS) }
+                    OffsetChip("+0.5s") { onAdjustOffsetMs(BitChordLyricsSync.OFFSET_STEP_COARSE_MS) }
                 }
             }
         }
 
-        // Floating circular action pills matching Screenshot 3: Globe (Translate), 文A (Romanize), Right pill (Sync/Sources)
+        // Floating circular action pills: Translate | Romanize | Share | Sync Offset
         Row(
             modifier =
                 Modifier
@@ -421,6 +580,30 @@ internal fun BitChordLyricsPanel(
                 ) { tint ->
                     Icon(Icons.Rounded.Translate, contentDescription = "Romanize lyrics", tint = tint, modifier = Modifier.size(19.dp))
                 }
+                BitChordLyricsPill(
+                    active = false,
+                    enabled = canShare,
+                    onClick = {
+                        val payload =
+                            BitChordLyricsSync.formatShareLyricsText(
+                                title = track.title,
+                                artist = track.artist,
+                                lines = lines,
+                                plainLyrics = plainLyrics,
+                            )
+                        val shareIntent =
+                            Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_SUBJECT, "${track.title} — ${track.artist}")
+                                putExtra(Intent.EXTRA_TEXT, payload)
+                            }
+                        runCatching {
+                            context.startActivity(Intent.createChooser(shareIntent, "Share lyrics"))
+                        }
+                    },
+                ) { tint ->
+                    Icon(Icons.Rounded.Share, contentDescription = "Share lyrics", tint = tint, modifier = Modifier.size(17.dp))
+                }
             }
             BitChordLyricsPill(
                 active = showOffsetControls || syncOffsetMs != 0L,
@@ -431,7 +614,7 @@ internal fun BitChordLyricsPanel(
             }
         }
 
-        // Underlined lyrics provider attribution link (exact Screenshot 3: "Lyrics by LRCLIB" / provider)
+        // Underlined lyrics provider attribution link
         val displayProvider = providerName.takeIf { it.isNotBlank() } ?: if (lines.isNotEmpty()) "Synced" else "Search providers"
         Box(
             modifier =
@@ -450,6 +633,25 @@ internal fun BitChordLyricsPanel(
             )
         }
     }
+}
+
+@Composable
+private fun OffsetChip(
+    label: String,
+    onClick: () -> Unit,
+) {
+    Text(
+        text = label,
+        color = Color.White,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.SemiBold,
+        modifier =
+            Modifier
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.12f))
+                .clickable(onClick = onClick)
+                .padding(horizontal = 9.dp, vertical = 4.dp),
+    )
 }
 
 @Composable
@@ -485,7 +687,11 @@ private fun BitChordLyricRow(
     isActive: Boolean,
     distanceFromActive: Int,
     isPast: Boolean,
-    positionMs: Long,
+    positionProvider: () -> Long,
+    wordByWord: Boolean,
+    smoothSweep: Boolean,
+    fontSizeSp: Float,
+    lineHeightSp: Float,
     showTranslation: Boolean,
     showRomanization: Boolean,
     blurInactive: Boolean,
@@ -500,56 +706,29 @@ private fun BitChordLyricRow(
         }
     val alpha by animateFloatAsState(
         targetValue = targetAlpha,
-        animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
         label = "lyricAlpha",
     )
-    val blurDp =
+    val targetBlur =
         if (!blurInactive || isActive) {
-            0.dp
+            0f
         } else {
             when (distanceFromActive) {
-                1 -> 0.8.dp
-                2 -> 1.8.dp
-                else -> 3.0.dp
+                1 -> 0.7f
+                2 -> 1.5f
+                else -> 2.4f
             }
         }
+    val animatedBlur by animateFloatAsState(
+        targetValue = targetBlur,
+        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+        label = "lyricBlur",
+    )
     val scale by animateFloatAsState(
-        targetValue = if (isActive) 1.0f else 0.97f,
-        animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+        targetValue = if (isActive) 1.0f else 0.965f,
+        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
         label = "lyricScale",
     )
-
-    val textContent =
-        remember(entry, isActive, positionMs, alpha) {
-            val words = entry.words
-            if (isActive && !words.isNullOrEmpty()) {
-                buildAnnotatedString {
-                    words.forEachIndexed { idx, w ->
-                        val sung = positionMs >= w.startTime
-                        withStyle(
-                            SpanStyle(
-                                color = if (sung) Color.White else Color.White.copy(alpha = 0.48f),
-                                fontWeight = FontWeight.ExtraBold,
-                            ),
-                        ) {
-                            append(w.text)
-                        }
-                        if (idx < words.lastIndex && !w.text.endsWith(" ")) append(" ")
-                    }
-                }
-            } else {
-                buildAnnotatedString {
-                    withStyle(
-                        SpanStyle(
-                            color = Color.White.copy(alpha = alpha),
-                            fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.Bold,
-                        ),
-                    ) {
-                        append(entry.text.ifBlank { "•••" })
-                    }
-                }
-            }
-        }
 
     Column(
         modifier =
@@ -562,26 +741,73 @@ private fun BitChordLyricRow(
                     scaleY = scale
                 }
                 .then(
-                    if (blurDp > 0.dp) Modifier.blur(blurDp, edgeTreatment = BlurredEdgeTreatment.Unbounded) else Modifier,
+                    if (animatedBlur > 0.05f) {
+                        Modifier.blur(animatedBlur.dp, edgeTreatment = BlurredEdgeTreatment.Unbounded)
+                    } else {
+                        Modifier
+                    },
                 )
                 .padding(vertical = 2.dp),
     ) {
-        Text(
-            text = textContent,
-            style =
-                TextStyle(
-                    fontSize = 27.sp,
-                    lineHeight = 33.sp,
-                    letterSpacing = (-0.5).sp,
-                ),
-        )
+        val words = entry.words
+        if (isActive && wordByWord && !words.isNullOrEmpty()) {
+            // ONLY the active lyric row reads the 60fps positionProvider — zero list-wide churn!
+            val activeAnnotated by remember(entry, smoothSweep) {
+                derivedStateOf {
+                    val posMs = positionProvider()
+                    val dimColor = Color.White.copy(alpha = 0.40f)
+                    val litColor = Color.White
+                    buildAnnotatedString {
+                        words.forEachIndexed { idx, w ->
+                            val frac =
+                                if (smoothSweep) {
+                                    BitChordLyricsSync.wordFillFraction(posMs, w.startTime, w.endTime)
+                                } else {
+                                    if (posMs >= w.startTime) 1f else 0f
+                                }
+                            val wordColor = lerp(dimColor, litColor, smootherStep(frac))
+                            withStyle(
+                                SpanStyle(
+                                    color = wordColor,
+                                    fontWeight = FontWeight.ExtraBold,
+                                ),
+                            ) {
+                                append(w.text)
+                            }
+                            if (idx < words.lastIndex && !w.text.endsWith(" ")) append(" ")
+                        }
+                    }
+                }
+            }
+            Text(
+                text = activeAnnotated,
+                style =
+                    TextStyle(
+                        fontSize = fontSizeSp.sp,
+                        lineHeight = lineHeightSp.sp,
+                        letterSpacing = (-0.5).sp,
+                    ),
+            )
+        } else {
+            Text(
+                text = entry.text.ifBlank { "•••" },
+                color = Color.White.copy(alpha = if (isActive) 1f else alpha),
+                style =
+                    TextStyle(
+                        fontSize = fontSizeSp.sp,
+                        lineHeight = lineHeightSp.sp,
+                        fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.Bold,
+                        letterSpacing = (-0.5).sp,
+                    ),
+            )
+        }
         val romanizationText = entry.romanization
         if (showRomanization && !romanizationText.isNullOrBlank()) {
             Spacer(Modifier.height(3.dp))
             Text(
                 text = romanizationText,
                 color = Color.White.copy(alpha = (alpha * 0.72f).coerceIn(0.18f, 0.78f)),
-                fontSize = 15.sp,
+                fontSize = (15f * (fontSizeSp / 27f).coerceIn(0.88f, 1.25f)).sp,
                 fontWeight = FontWeight.Medium,
             )
         }
@@ -590,8 +816,8 @@ private fun BitChordLyricRow(
             Spacer(Modifier.height(3.dp))
             Text(
                 text = translationText,
-                color = BitChordTokens.YoinkLavender.copy(alpha = (alpha * 0.85f).coerceIn(0.22f, 0.88f)),
-                fontSize = 15.sp,
+                color = BitChordTokens.YoinkLavender.copy(alpha = (alpha * 0.86f).coerceIn(0.22f, 0.88f)),
+                fontSize = (15f * (fontSizeSp / 27f).coerceIn(0.88f, 1.25f)).sp,
                 fontWeight = FontWeight.Medium,
             )
         }

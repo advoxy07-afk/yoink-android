@@ -1,0 +1,154 @@
+name: YOINK Beta Release
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+-beta.*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Beta version X.Y.Z-beta.N (e.g. 3.4.0-beta.1)"
+        required: true
+        type: string
+      version_code:
+        description: "Explicit monotonic versionCode override (optional)"
+        required: false
+        type: string
+
+concurrency:
+  group: yoink-beta-release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  beta-release:
+    name: Build & Publish Beta Prerelease
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: release
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate beta version and guard duplicates
+        id: meta
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_VERSION_CODE: ${{ inputs.version_code }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="${INPUT_VERSION:-${GITHUB_REF_NAME}}"
+          VERSION="${VERSION#v}"
+          if ! echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+$'; then
+            echo "::error::Beta version '$VERSION' must match X.Y.Z-beta.N"
+            exit 1
+          fi
+          TAG="v${VERSION}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::error::Beta release '$TAG' already exists."
+            exit 1
+          fi
+          BASE=$(echo "$VERSION" | cut -d'-' -f1)
+          BETA_NUM=$(echo "$VERSION" | sed 's/.*-beta\.//')
+          IFS='.' read -r MAJ MIN PAT <<< "$BASE"
+          VCODE="${INPUT_VERSION_CODE:-$((MAJ * 10000 + MIN * 100 + PAT * 10 + BETA_NUM))}"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VCODE" >> "$GITHUB_OUTPUT"
+
+      - name: Require production signing secrets (fail closed)
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -z "$RELEASE_KEYSTORE_BASE64" ] || [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::Signing secrets required even for beta releases so testers can upgrade seamlessly without uninstalling."
+            exit 1
+          fi
+          echo "$RELEASE_KEYSTORE_BASE64" | base64 --decode > release.keystore
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: "21"
+          distribution: "temurin"
+
+      - name: Use CI Gradle properties
+        run: |
+          mkdir -p ~/.gradle
+          if [ -f .github/ci-gradle.properties ]; then
+            cp .github/ci-gradle.properties ~/.gradle/gradle.properties
+          fi
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Run updater unit tests & build signed beta APKs
+        env:
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          python3 -m unittest discover -s tests -p "test_*.py" -v
+          ./gradlew :app:testGithubDebugUnitTest \
+            --tests "io.github.aedev.flow.data.update.*" \
+            --tests "io.github.aedev.flow.ui.screens.update.*" \
+            -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" \
+            -Pkotlin.daemon.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g"
+          ./gradlew :app:assembleGithubRelease \
+            -Pyoink.versionName="${{ steps.meta.outputs.version }}" \
+            -Pyoink.versionCode="${{ steps.meta.outputs.version_code }}" \
+            -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" \
+            -Pkotlin.daemon.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g"
+
+      - name: Verify signatures & generate beta-manifest.json
+        run: |
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
+          mkdir -p dist
+          cp app/build/outputs/apk/github/release/*.apk dist/
+          for apk in dist/*.apk; do
+            "$APKSIGNER" verify --print-certs "$apk"
+          done
+          echo "# Yoink ${{ steps.meta.outputs.version }} (Beta Prerelease)" > release-notes.md
+          echo "" >> release-notes.md
+          echo "**Release date:** $(date -u +%Y-%m-%d)" >> release-notes.md
+          echo "" >> release-notes.md
+          echo "Opt-in beta build. Never delivered to users on the Stable channel." >> release-notes.md
+          python3 scripts/generate_update_manifest.py \
+            --repo "${{ github.repository }}" \
+            --tag "${{ steps.meta.outputs.tag }}" \
+            --version-name "${{ steps.meta.outputs.version }}" \
+            --version-code "${{ steps.meta.outputs.version_code }}" \
+            --channel beta \
+            --title "Yoink ${{ steps.meta.outputs.version }} (Beta)" \
+            --manifest-name beta-manifest.json \
+            --notes-file release-notes.md \
+            --out-dir dist \
+            dist/*.apk
+
+      - name: Cleanup keystore
+        if: always()
+        run: rm -f release.keystore
+
+      - name: Publish Beta Prerelease
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: Yoink ${{ steps.meta.outputs.version }} (Beta)
+          body_path: release-notes.md
+          prerelease: true
+          make_latest: "false"
+          files: |
+            dist/*.apk
+            dist/SHA256SUMS.txt
+            dist/beta-manifest.json

@@ -67,6 +67,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -173,6 +174,10 @@ fun BitChordMusicExperience(
     onBackToVideos: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val expContext = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(expContext) {
+        com.music.bitchord.ui.settings.BitChordMusicPrefs.ensureLoaded(expContext)
+    }
     var activeTab by rememberSaveable { mutableStateOf(BitChordMusicTab.HOME) }
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val listBottomPadding = navBottom + if (hasActiveMiniPlayer) 168.dp else 98.dp
@@ -491,6 +496,8 @@ private fun BitChordMusicHomeTab(
                 .take(15)
         }
 
+    val homeMusicPrefs by com.music.bitchord.ui.settings.BitChordMusicPrefs.settings.collectAsState()
+
     PullToRefreshBox(
         isRefreshing = uiState.isRefreshing || uiState.homeChipPage?.status == MusicHomeChipStatus.REFRESHING,
         onRefresh = onRefresh,
@@ -510,7 +517,7 @@ private fun BitChordMusicHomeTab(
             }
 
             // Horizontal Mood Chip Row (Podcasts, Workout, Energize, Romance, Feel good...)
-            if (uiState.homeChips.isNotEmpty()) {
+            if (homeMusicPrefs.showMoodChips && uiState.homeChips.isNotEmpty()) {
                 item(key = "chips") {
                     LazyRow(
                         modifier = Modifier.fillMaxWidth().padding(bottom = 18.dp),
@@ -1387,6 +1394,7 @@ private fun BitChordLibraryTab(
     onBackToVideos: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
+    val libraryMusicPrefs by com.music.bitchord.ui.settings.BitChordMusicPrefs.settings.collectAsState()
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = 6.dp, bottom = bottomPadding),
@@ -1416,14 +1424,37 @@ private fun BitChordLibraryTab(
                 ) {
                     onAllPlaylistsClick()
                 }
+                var showMusicSettingsDialog by remember { mutableStateOf(false) }
                 var showSourcesDialog by remember { mutableStateOf(false) }
                 BitChordLibraryRow(
                     Icons.Rounded.Settings,
-                    "Music Sources & Plugins",
-                    "HTTP addons · JioSaavn · Priority",
+                    "Music & Lyrics Settings",
+                    "Smooth lyrics · Now Playing · ReplayGain",
                     BitChordTokens.YoinkLavender,
                 ) {
+                    showMusicSettingsDialog = true
+                }
+                BitChordLibraryRow(
+                    Icons.Rounded.Settings,
+                    "Music Sources & Plugins",
+                    "HTTP addons · Qobuz · Jellyfin · WebDAV · Priority",
+                    Color.White.copy(alpha = 0.85f),
+                ) {
                     showSourcesDialog = true
+                }
+                if (showMusicSettingsDialog) {
+                    androidx.compose.ui.window.Dialog(
+                        onDismissRequest = { showMusicSettingsDialog = false },
+                        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+                    ) {
+                        com.music.bitchord.ui.settings.BitChordMusicSettingsScreen(
+                            onBack = { showMusicSettingsDialog = false },
+                            onOpenSources = {
+                                showMusicSettingsDialog = false
+                                showSourcesDialog = true
+                            },
+                        )
+                    }
                 }
                 if (showSourcesDialog) {
                     androidx.compose.ui.window.Dialog(
@@ -1443,7 +1474,7 @@ private fun BitChordLibraryTab(
         if (subscriptions.isNotEmpty()) {
             item { BitChordArtistsShelf("Following", subscriptions, onArtistClick) }
         }
-        if (uiState.history.isNotEmpty()) {
+        if (libraryMusicPrefs.showRecentHistory && uiState.history.isNotEmpty()) {
             item {
                 BitChordMultiRowTrackShelf(
                     title = "Recently Played",
@@ -1554,7 +1585,8 @@ private fun BitChordSearchTab(
             var extLoading by remember { mutableStateOf(false) }
             var extResults by remember { mutableStateOf<List<io.github.aedev.flow.data.sources.SourceSearchResult>>(emptyList()) }
 
-            if (hasExternal) {
+            val searchMusicPrefs by com.music.bitchord.ui.settings.BitChordMusicPrefs.settings.collectAsState()
+            if (searchMusicPrefs.enableExternalSourceSearch && hasExternal) {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = PageGutter).padding(bottom = 20.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),

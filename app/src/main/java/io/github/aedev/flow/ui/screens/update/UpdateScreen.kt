@@ -4,6 +4,7 @@ package io.github.aedev.flow.ui.screens.update
 
 import android.text.format.Formatter
 import android.widget.Toast
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,26 +19,34 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.DoNotDisturbOn
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.NotificationsOff
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.SyncAlt
 import androidx.compose.material.icons.outlined.Verified
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
@@ -50,6 +59,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -59,12 +70,15 @@ import io.github.aedev.flow.BuildConfig
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.update.AppRelease
 import io.github.aedev.flow.data.update.AppVersions
+import io.github.aedev.flow.data.update.UpdateChannel
+import io.github.aedev.flow.data.update.UpdateCheckStatus
 import io.github.aedev.flow.data.update.UpdateFailure
 import io.github.aedev.flow.ui.components.layout.topbar.FlowTopBar
 import io.github.aedev.flow.ui.components.shared.FlowEmptyState
 import io.github.aedev.flow.ui.components.shared.FlowLoadingIndicator
 import io.github.aedev.flow.ui.components.shared.FlowLogo
 import io.github.aedev.flow.ui.components.shared.FlowMaxContentWidth
+import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -77,8 +91,9 @@ private val FactSpacing = 8.dp
 private val NoticePadding = 16.dp
 
 /**
- * A new release and the path to installing it. Downloads keep going when the page is closed, so
- * reopening it shows where the download got to.
+ * Yoink Update Center: channel switcher (Stable / Beta / Dev), manual check, auto-check toggle,
+ * rate-limit & offline notices, full Markdown release notes, SHA-256 verification status,
+ * Pause/Resume download controls, and consent-gated Android PackageInstaller flow.
  */
 @Composable
 fun UpdateScreen(
@@ -96,9 +111,12 @@ fun UpdateScreen(
         contentWindowInsets = WindowInsets(0.dp),
         topBar = {
             FlowTopBar(
-                title = "",
+                title = "Yoink Update Center",
                 onBack = onClose,
                 actions = {
+                    IconButton(onClick = viewModel::checkNow, enabled = !state.loading && state.stage !is UpdateStage.Installing) {
+                        Icon(Icons.Outlined.Refresh, contentDescription = "Check for updates")
+                    }
                     if (release != null) {
                         UpdateMenu(
                             enabled = state.stage !is UpdateStage.Installing,
@@ -111,7 +129,9 @@ fun UpdateScreen(
                                 Toast.makeText(context, R.string.update_page_launch_off_toast, Toast.LENGTH_SHORT).show()
                                 onClose()
                             },
-                            onOpenGitHub = { uriHandler.openUri(release.pageUrl) },
+                            onOpenGitHub = {
+                                if (release.pageUrl.isNotBlank()) uriHandler.openUri(release.pageUrl)
+                            },
                         )
                     }
                 },
@@ -137,28 +157,65 @@ fun UpdateScreen(
                             }
                         }
                     },
-                    onSecondary = { if (state.stage is UpdateStage.Downloading) viewModel.cancelDownload() else onClose() },
+                    onSecondary = {
+                        when (state.stage) {
+                            is UpdateStage.Downloading, is UpdateStage.Paused -> viewModel.cancelDownload()
+                            else -> onClose()
+                        }
+                    },
                 )
             }
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
-            when {
-                state.loading -> {
-                    FlowLoadingIndicator()
+            LazyColumn(
+                modifier = Modifier.widthIn(max = FlowMaxContentWidth).fillMaxWidth(),
+                contentPadding = ContentPadding,
+                verticalArrangement = Arrangement.spacedBy(HeaderSpacing),
+            ) {
+                item(key = "controls") {
+                    UpdateControlsCard(
+                        channel = state.channel,
+                        autoCheckEnabled = state.autoCheckEnabled,
+                        lastCheckMs = state.lastCheckMs,
+                        checking = state.loading,
+                        onSelectChannel = viewModel::setChannel,
+                        onToggleAutoCheck = viewModel::setAutoCheckEnabled,
+                        onCheckNow = viewModel::checkNow,
+                    )
                 }
 
-                release == null -> {
-                    FlowEmptyState(title = stringResource(R.string.flow_is_up_to_date), icon = Icons.Outlined.Verified)
+                item(key = "status") {
+                    CheckStatusBanner(state.checkStatus)
                 }
 
-                else -> {
-                    LazyColumn(
-                        modifier = Modifier.widthIn(max = FlowMaxContentWidth).fillMaxWidth(),
-                        contentPadding = ContentPadding,
-                    ) {
+                when {
+                    state.loading && release == null -> {
+                        item(key = "loading") {
+                            Box(Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) {
+                                FlowLoadingIndicator()
+                            }
+                        }
+                    }
+
+                    release == null -> {
+                        item(key = "uptodate") {
+                            FlowEmptyState(
+                                title = stringResource(R.string.flow_is_up_to_date),
+                                icon = Icons.Outlined.Verified,
+                            )
+                        }
+                    }
+
+                    else -> {
                         item(key = "header") { ReleaseHeader(release) }
                         item(key = "notice") { StageNotice(state.stage) }
+                        if (state.stage is UpdateStage.Downloading || state.stage is UpdateStage.Paused) {
+                            item(key = "progress") { DownloadProgressCard(state.stage) }
+                        }
+                        release.apk?.sha256?.takeIf { it.isNotBlank() }?.let { sha ->
+                            item(key = "sha256") { ChecksumCard(sha) }
+                        }
                         state.notes?.let { releaseNotes(it) }
                     }
                 }
@@ -168,10 +225,116 @@ fun UpdateScreen(
 }
 
 @Composable
+private fun UpdateControlsCard(
+    channel: UpdateChannel,
+    autoCheckEnabled: Boolean,
+    lastCheckMs: Long,
+    checking: Boolean,
+    onSelectChannel: (UpdateChannel) -> Unit,
+    onToggleAutoCheck: (Boolean) -> Unit,
+    onCheckNow: () -> Unit,
+) {
+    val formatter = remember { DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT) }
+    val lastLabel =
+        if (lastCheckMs > 0L) {
+            Instant.ofEpochMilli(lastCheckMs).atZone(ZoneId.systemDefault()).format(formatter)
+        } else {
+            "Never"
+        }
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column {
+                    Text(
+                        text = "Installed: ${AppVersions.installedLabel(BuildConfig.VERSION_NAME, BuildConfig.NIGHTLY_RUN)} (${BuildConfig.VERSION_CODE})",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = "Source: GitHub Releases · Last checked: $lastLabel",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Text(
+                text = "UPDATE CHANNEL",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                UpdateChannel.entries.forEach { option ->
+                    FilterChip(
+                        selected = channel == option,
+                        onClick = { onSelectChannel(option) },
+                        label = { Text(option.label) },
+                    )
+                }
+            }
+            Text(
+                text = channel.description,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (channel == UpdateChannel.DEV) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Automatic update checks", style = MaterialTheme.typography.bodyMedium)
+                    Text("Every 12 hours on connected battery-healthy devices", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(checked = autoCheckEnabled, onCheckedChange = onToggleAutoCheck)
+            }
+            OutlinedButton(onClick = onCheckNow, enabled = !checking, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                Text(if (checking) "  Checking GitHub…" else "  Check for updates")
+            }
+        }
+    }
+}
+
+@Composable
+private fun CheckStatusBanner(status: UpdateCheckStatus) {
+    val formatter = remember { DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT) }
+    val (icon, text, isError) =
+        when (status) {
+            is UpdateCheckStatus.RateLimited -> {
+                val hint =
+                    status.resetAt?.atZone(ZoneId.systemDefault())?.format(formatter)?.let { " Resets around $it." }.orEmpty()
+                Triple(Icons.Outlined.Schedule, "GitHub API rate limit reached.$hint Showing cached data if available.", true)
+            }
+
+            is UpdateCheckStatus.Offline -> {
+                Triple(
+                    Icons.Outlined.CloudOff,
+                    if (status.showingCached) "You're offline. Showing the last cached release." else "You're offline. Connect to check GitHub Releases.",
+                    false,
+                )
+            }
+
+            is UpdateCheckStatus.Failed -> Triple(Icons.Outlined.ErrorOutline, status.message, true)
+            else -> return
+        }
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = if (isError) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = if (isError) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSecondaryContainer,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, contentDescription = null)
+            Text(text, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+@Composable
 private fun ReleaseHeader(release: AppRelease) {
     val context = LocalContext.current
     val dateFormatter = remember { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM) }
-    Column(verticalArrangement = Arrangement.spacedBy(HeaderSpacing), modifier = Modifier.padding(bottom = HeaderSpacing)) {
+    Column(verticalArrangement = Arrangement.spacedBy(HeaderSpacing)) {
         Surface(
             shape = MaterialShapes.SoftBurst.toShape(),
             color = MaterialTheme.colorScheme.primaryContainer,
@@ -180,28 +343,80 @@ private fun ReleaseHeader(release: AppRelease) {
             Box(contentAlignment = Alignment.Center) { FlowLogo(Modifier.width(HeroLogoWidth)) }
         }
         Text(
-            text = stringResource(R.string.update_title, release.version),
+            text = release.title.ifBlank { stringResource(R.string.update_title, release.version) },
             style = MaterialTheme.typography.headlineMediumEmphasized,
             color = MaterialTheme.colorScheme.onBackground,
         )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(FactSpacing), verticalArrangement = Arrangement.spacedBy(FactSpacing)) {
+            ReleaseFact(Icons.Outlined.Verified, release.channel.label)
             ReleaseFact(
                 Icons.Outlined.SyncAlt,
                 stringResource(
                     R.string.update_version_change,
                     AppVersions.installedLabel(BuildConfig.VERSION_NAME, BuildConfig.NIGHTLY_RUN),
-                    release.version,
+                    release.versionCode?.let { "${release.version} ($it)" } ?: release.version,
                 ),
             )
             release.apk?.sizeBytes?.takeIf { it > 0 }?.let {
-                ReleaseFact(
-                    Icons.Outlined.Download,
-                    Formatter.formatShortFileSize(context, it),
-                )
+                ReleaseFact(Icons.Outlined.Download, Formatter.formatShortFileSize(context, it))
             }
             release.publishedAt?.let {
                 ReleaseFact(Icons.Outlined.CalendarToday, it.atZone(ZoneId.systemDefault()).toLocalDate().format(dateFormatter))
             }
+        }
+    }
+}
+
+@Composable
+private fun DownloadProgressCard(stage: UpdateStage) {
+    val context = LocalContext.current
+    val (progress, down, total, label) =
+        when (stage) {
+            is UpdateStage.Downloading -> Quad(stage.progress, stage.downloadedBytes, stage.totalBytes, "Downloading APK…")
+            is UpdateStage.Paused -> Quad(stage.progress, stage.downloadedBytes, stage.totalBytes, "Download paused — tap Resume to continue")
+            else -> return
+        }
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+            if (progress != null) {
+                LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+            } else {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+            if (down > 0L) {
+                val bytesText =
+                    if (total > 0L) {
+                        "${Formatter.formatShortFileSize(context, down)} / ${Formatter.formatShortFileSize(context, total)}"
+                    } else {
+                        Formatter.formatShortFileSize(context, down)
+                    }
+                Text(bytesText, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+private data class Quad(val progress: Float?, val down: Long, val total: Long, val label: String)
+
+@Composable
+private fun ChecksumCard(sha256: String) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("SHA-256 (verified before install)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                text = sha256.take(16) + "…" + sha256.takeLast(16),
+                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                color = MaterialTheme.colorScheme.onSurface,
+            )
         }
     }
 }
@@ -220,7 +435,7 @@ private fun StageNotice(stage: UpdateStage) {
         shape = MaterialTheme.shapes.large,
         color = if (failed) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer,
         contentColor = if (failed) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSecondaryContainer,
-        modifier = Modifier.fillMaxWidth().padding(bottom = HeaderSpacing),
+        modifier = Modifier.fillMaxWidth(),
     ) {
         Row(Modifier.padding(NoticePadding), horizontalArrangement = Arrangement.spacedBy(HeaderSpacing)) {
             Icon(icon, contentDescription = null)
