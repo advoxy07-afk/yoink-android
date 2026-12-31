@@ -121,6 +121,7 @@ android {
         create("foss") {
             dimension = "version"
             buildConfigField("Boolean", "UPDATER_ENABLED", "false")
+            buildConfigField("String", "DISCORD_APPLICATION_ID", "\"\"")
         }
     }
 
