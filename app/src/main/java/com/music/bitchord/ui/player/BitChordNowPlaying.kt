@@ -291,17 +291,21 @@ fun BitChordNowPlayingScreen(
     }
     val outputName = rememberActiveOutputName(context, isActive)
 
-    // Pre-ensure lyrics loaded and apply default translation/romanization preferences on track load
+    // Pre-ensure lyrics loaded and apply default translation/romanization preferences ONCE per track
+    var defaultsAppliedForTrack by remember(activeTrack.videoId) { mutableStateOf(false) }
     LaunchedEffect(activeTrack.videoId, isActive) {
         if (isActive) {
             if (uiState.syncedLyrics.isEmpty() && uiState.lyrics.isNullOrBlank()) {
                 onEnsureLyricsLoaded()
             }
-            if (musicPrefs.lyricsDefaultTranslation && !uiState.lyricsShowTranslation) {
-                onToggleTranslation(true)
-            }
-            if (musicPrefs.lyricsDefaultRomanization && !uiState.lyricsShowRomanization) {
-                onToggleRomanization(true)
+            if (!defaultsAppliedForTrack) {
+                defaultsAppliedForTrack = true
+                if (musicPrefs.lyricsDefaultTranslation && !uiState.lyricsShowTranslation) {
+                    onToggleTranslation(true)
+                }
+                if (musicPrefs.lyricsDefaultRomanization && !uiState.lyricsShowRomanization) {
+                    onToggleRomanization(true)
+                }
             }
         }
     }
