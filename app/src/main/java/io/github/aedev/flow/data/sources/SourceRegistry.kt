@@ -330,6 +330,40 @@ class SourceRegistry(
             cfg
         }
 
+    fun addSubsonic(
+        serverUrl: String,
+        name: String,
+        username: String,
+        password: String,
+    ): Result<SourceConfig> =
+        runCatching {
+            val base = CleartextGuard.requireAllowedUrl(serverUrl.trim().trimEnd('/'))
+            val user = username.trim()
+            if (user.isBlank() || password.isBlank()) {
+                throw IllegalArgumentException("Username and password are required.")
+            }
+            val id = "subsonic_${UUID.randomUUID().toString().take(8)}"
+            val nextPriority = (_sources.value.filter { it.kind != SourceKind.YOUTUBE_MUSIC && it.kind != SourceKind.LOCAL_FILES }.maxOfOrNull { it.priority } ?: -1) + 1
+            val cfg =
+                SourceConfig(
+                    id = id,
+                    kind = SourceKind.SUBSONIC,
+                    name = name.ifBlank { "Navidrome · ${base.substringAfter("://").substringBefore('/')}" },
+                    baseUrl = base,
+                    enabled = true,
+                    priority = nextPriority,
+                    preferredQuality = "original",
+                    allowDownloads = true,
+                    username = user,
+                    supportsLossless = true,
+                    lastProbeOk = null,
+                    lastProbeMessage = "Added — tap refresh to verify",
+                )
+            persistence.writeSealedSecret(id, persistence.seal(password))
+            commit(_sources.value + cfg)
+            cfg
+        }
+
     fun addOrUpdateQobuz(
         appId: String,
         appSecret: String,
@@ -399,7 +433,7 @@ class SourceRegistry(
         const val ID_LOCAL_FILES = "builtin_local_files"
         const val ID_QOBUZ = "user_qobuz"
 
-        private val REMOVABLE_KINDS = setOf(SourceKind.ADDON, SourceKind.JELLYFIN, SourceKind.WEBDAV, SourceKind.QOBUZ)
+        private val REMOVABLE_KINDS = setOf(SourceKind.ADDON, SourceKind.JELLYFIN, SourceKind.SUBSONIC, SourceKind.WEBDAV, SourceKind.QOBUZ)
 
         @Volatile
         private var instance: SourceRegistry? = null

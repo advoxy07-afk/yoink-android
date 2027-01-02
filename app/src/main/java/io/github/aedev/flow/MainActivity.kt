@@ -244,12 +244,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        io.github.aedev.flow.performance.PerformanceController.onActivityStart(this)
         DiscordPresenceRuntime.setAppForeground(true)
         LinkedSyncWorker.syncOnOpen(this)
     }
 
     override fun onDestroy() {
         videoLifecycleLog("onDestroy")
+        io.github.aedev.flow.performance.PerformanceController.detachActivity(this)
         DiscordPresenceRuntime.detachActivity(this)
         val playerManager =
             io.github.aedev.flow.player.EnhancedPlayerManager
@@ -422,6 +424,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        io.github.aedev.flow.performance.PerformanceController.onActivityStop(this)
         DiscordPresenceRuntime.setAppForeground(false)
         super.onStop()
         FlowCrashHandler.recordPhase(

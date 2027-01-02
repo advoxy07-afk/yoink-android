@@ -159,14 +159,80 @@ internal fun BitChordLyricsPanel(
 
     var userBrowsing by remember(track.videoId) { mutableStateOf(false) }
     var showOffsetControls by remember { mutableStateOf(false) }
+    var showManualEditor by remember { mutableStateOf(false) }
+    var manualDraft by remember { mutableStateOf("") }
+    var hasManualLyrics by remember(track.videoId) { mutableStateOf(false) }
     var lastScrolledIndex by remember(track.videoId) { mutableIntStateOf(-1) }
     var lastEffectivePosMs by remember(track.videoId) { mutableLongStateOf(effectivePosProvider()) }
+
+    val importLrcLauncher =
+        androidx.activity.compose.rememberLauncherForActivityResult(
+            contract = androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+        ) { uri ->
+            if (uri == null) return@rememberLauncherForActivityResult
+            scope.launch {
+                val parsed =
+                    runCatching {
+                        val raw =
+                            context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                                .orEmpty()
+                        BitChordLyricsIO.parseLrcInput(raw)
+                    }.getOrNull().orEmpty()
+                if (parsed.isEmpty()) {
+                    android.widget.Toast.makeText(
+                        context,
+                        "No valid LRC timestamps found in file",
+                        android.widget.Toast.LENGTH_SHORT,
+                    ).show()
+                } else {
+                    io.github.aedev.flow.data.lyrics.LyricsCacheManager.saveManualLyrics(
+                        context = context,
+                        videoId = track.videoId,
+                        entries = parsed,
+                        source = "Imported LRC",
+                    )
+                    hasManualLyrics = true
+                    android.widget.Toast.makeText(
+                        context,
+                        "Imported ${parsed.size} lines offline",
+                        android.widget.Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            }
+        }
+
+    val exportLrcLauncher =
+        androidx.activity.compose.rememberLauncherForActivityResult(
+            contract = androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/plain"),
+        ) { uri ->
+            if (uri == null) return@rememberLauncherForActivityResult
+            scope.launch {
+                val content =
+                    BitChordLyricsIO.formatLrcExport(
+                        syncedLines = lines,
+                        plainLyrics = plainLyrics,
+                        title = track.title,
+                        artist = track.artist,
+                    )
+                val ok =
+                    runCatching {
+                        context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(content) }
+                        true
+                    }.getOrDefault(false)
+                android.widget.Toast.makeText(
+                    context,
+                    if (ok) "Exported .lrc lyrics" else "Failed to write .lrc file",
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
 
     // Reset scroll & state cleanly whenever the track changes
     LaunchedEffect(track.videoId) {
         userBrowsing = false
         lastScrolledIndex = -1
         lastEffectivePosMs = effectivePosProvider()
+        hasManualLyrics = io.github.aedev.flow.data.lyrics.LyricsCacheManager.isManual(context, track.videoId)
         runCatching { listState.scrollToItem(0, 0) }
     }
 
@@ -520,40 +586,136 @@ internal fun BitChordLyricsPanel(
             }
         }
 
-        // Inline sync offset adjustment stepper
+        // Inline sync offset adjustment stepper & Lyrics Studio tools
         AnimatedVisibility(visible = showOffsetControls) {
-            Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 24.dp, vertical = 4.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.14f))
-                        .border(0.5.dp, Color.White.copy(alpha = 0.10f), CircleShape)
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OffsetChip("-0.5s") { onAdjustOffsetMs(-BitChordLyricsSync.OFFSET_STEP_COARSE_MS) }
-                    OffsetChip("-0.1s") { onAdjustOffsetMs(-BitChordLyricsSync.OFFSET_STEP_FINE_MS) }
-                }
-                Text(
-                    text = BitChordLyricsSync.formatOffsetLabel(syncOffsetMs),
-                    color = if (syncOffsetMs == 0L) Color.White.copy(alpha = 0.80f) else BitChordTokens.YoinkLavender,
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.Bold,
+                Row(
                     modifier =
                         Modifier
+                            .fillMaxWidth()
                             .clip(CircleShape)
-                            .clickable(enabled = syncOffsetMs != 0L) { onAdjustOffsetMs(-syncOffsetMs) }
-                            .padding(horizontal = 8.dp, vertical = 2.dp),
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OffsetChip("+0.1s") { onAdjustOffsetMs(BitChordLyricsSync.OFFSET_STEP_FINE_MS) }
-                    OffsetChip("+0.5s") { onAdjustOffsetMs(BitChordLyricsSync.OFFSET_STEP_COARSE_MS) }
+                            .background(Color.White.copy(alpha = 0.14f))
+                            .border(0.5.dp, Color.White.copy(alpha = 0.10f), CircleShape)
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OffsetChip("-0.5s") { onAdjustOffsetMs(-BitChordLyricsSync.OFFSET_STEP_COARSE_MS) }
+                        OffsetChip("-0.1s") { onAdjustOffsetMs(-BitChordLyricsSync.OFFSET_STEP_FINE_MS) }
+                    }
+                    Text(
+                        text = BitChordLyricsSync.formatOffsetLabel(syncOffsetMs),
+                        color = if (syncOffsetMs == 0L) Color.White.copy(alpha = 0.80f) else BitChordTokens.YoinkLavender,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier =
+                            Modifier
+                                .clip(CircleShape)
+                                .clickable(enabled = syncOffsetMs != 0L) { onAdjustOffsetMs(-syncOffsetMs) }
+                                .padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OffsetChip("+0.1s") { onAdjustOffsetMs(BitChordLyricsSync.OFFSET_STEP_FINE_MS) }
+                        OffsetChip("+0.5s") { onAdjustOffsetMs(BitChordLyricsSync.OFFSET_STEP_COARSE_MS) }
+                    }
+                }
+                Row(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.11f))
+                            .border(0.5.dp, Color.White.copy(alpha = 0.08f), CircleShape)
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OffsetChip("Import .lrc") {
+                        importLrcLauncher.launch(arrayOf("text/*", "application/octet-stream"))
+                    }
+                    if (canShare) {
+                        OffsetChip("Export .lrc") {
+                            exportLrcLauncher.launch(BitChordLyricsIO.buildExportFilename(track.title, track.artist))
+                        }
+                    }
+                    OffsetChip("Edit") {
+                        manualDraft =
+                            BitChordLyricsIO.formatLrcExport(
+                                syncedLines = lines,
+                                plainLyrics = plainLyrics,
+                                title = track.title,
+                                artist = track.artist,
+                            )
+                        showManualEditor = true
+                    }
+                    if (hasManualLyrics) {
+                        OffsetChip("Revert") {
+                            scope.launch {
+                                io.github.aedev.flow.data.lyrics.LyricsCacheManager.clearManual(context, track.videoId)
+                                hasManualLyrics = false
+                                android.widget.Toast.makeText(
+                                    context,
+                                    "Manual override cleared",
+                                    android.widget.Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                        }
+                    }
                 }
             }
+        }
+
+        if (showManualEditor) {
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { showManualEditor = false },
+                title = { Text("Edit Lyrics (LRC)") },
+                text = {
+                    androidx.compose.material3.OutlinedTextField(
+                        value = manualDraft,
+                        onValueChange = { manualDraft = it },
+                        placeholder = { Text("[00:10.00] First line…") },
+                        maxLines = 12,
+                        modifier = Modifier.fillMaxWidth().height(220.dp),
+                    )
+                },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(
+                        onClick = {
+                            val parsed = BitChordLyricsIO.parseLrcInput(manualDraft)
+                            showManualEditor = false
+                            if (parsed.isNotEmpty()) {
+                                scope.launch {
+                                    io.github.aedev.flow.data.lyrics.LyricsCacheManager.saveManualLyrics(
+                                        context = context,
+                                        videoId = track.videoId,
+                                        entries = parsed,
+                                        source = "Manual Edit",
+                                    )
+                                    hasManualLyrics = true
+                                    android.widget.Toast.makeText(
+                                        context,
+                                        "Saved ${parsed.size} synced lines offline",
+                                        android.widget.Toast.LENGTH_SHORT,
+                                    ).show()
+                                }
+                            } else {
+                                android.widget.Toast.makeText(
+                                    context,
+                                    "Add [mm:ss.xx] timestamps to save synced lyrics",
+                                    android.widget.Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                        },
+                    ) { Text("Save") }
+                },
+                dismissButton = {
+                    androidx.compose.material3.TextButton(onClick = { showManualEditor = false }) { Text("Cancel") }
+                },
+            )
         }
 
         // Floating circular action pills: Translate | Romanize | Share | Sync Offset
