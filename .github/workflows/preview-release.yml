@@ -1,0 +1,108 @@
+name: YOINK Debug Preview Release (Manual)
+
+# Manual workflow ONLY — never publishes automatically on push/PR and never marks a
+# debug-signed build as Latest or production. Production signed releases continue to
+# use `.github/workflows/release.yml` (fail-closed until signing secrets are set).
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Pre-release tag name (e.g. v3.5.0-yoink-debug-preview)"
+        required: false
+        default: "v3.5.0-yoink-debug-preview"
+        type: string
+      title:
+        description: "Pre-release title"
+        required: false
+        default: "YOINK v3.5.0 Hybrid Preview — Debug Signed"
+        type: string
+      ci_run_id:
+        description: "Optional CI run ID to reuse yoink-ci-github-debug-apks from (defaults to latest green main run)"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  publish-preview:
+    name: Publish Debug-Signed Preview Pre-release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Download verified CI GitHub debug APKs & compute checksums
+        id: apks
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_RUN_ID: ${{ inputs.ci_run_id }}
+        run: |
+          if [ -n "$INPUT_RUN_ID" ]; then
+            RUN_ID="$INPUT_RUN_ID"
+          else
+            RUN_ID=$(gh run list \
+              --repo "${{ github.repository }}" \
+              --workflow "YOINK Hybrid CI" \
+              --branch main \
+              --status success \
+              --limit 1 \
+              --json databaseId \
+              --jq '.[0].databaseId')
+          fi
+
+          if [ -z "$RUN_ID" ] || [ "$RUN_ID" = "null" ]; then
+            echo "::error::Could not find a successful YOINK Hybrid CI run on main."
+            exit 1
+          fi
+
+          echo "Using CI run ID: $RUN_ID"
+          mkdir -p preview-apks
+          gh run download "$RUN_ID" \
+            --repo "${{ github.repository }}" \
+            --name yoink-ci-github-debug-apks \
+            --dir preview-apks
+
+          (cd preview-apks && sha256sum *.apk > SHA256SUMS.txt)
+          ls -lh preview-apks
+          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Build preview release notes
+        env:
+          RUN_ID: ${{ steps.apks.outputs.run_id }}
+          TITLE: ${{ inputs.title }}
+        run: |
+          {
+            echo "# ${TITLE}"
+            echo ""
+            echo "> **Debug-Signed Preview Pre-release:** Production signing secrets are not yet configured, so these APKs are **debug-signed** and marked as a **Pre-release** (not \`Latest\`). \`release.yml\` stays strictly fail-closed until signing secrets are added."
+            echo ""
+            echo "- **Source CI Run:** [${RUN_ID}](https://github.com/${{ github.repository }}/actions/runs/${RUN_ID})"
+            echo "- **Recommended APK for most phones:** \`app-github-arm64-v8a-debug.apk\`"
+            echo "- **Older 32-bit devices:** \`app-github-armeabi-v7a-debug.apk\`"
+            echo "- **All ABIs:** \`app-github-universal-debug.apk\`"
+            echo ""
+            echo "## SHA-256 Checksums"
+            echo '```'
+            cat preview-apks/SHA256SUMS.txt
+            echo '```'
+          } > preview-notes.md
+
+      - name: Publish GitHub Pre-release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ inputs.tag }}
+          name: ${{ inputs.title }}
+          body_path: preview-notes.md
+          prerelease: true
+          make_latest: "false"
+          files: |
+            preview-apks/*.apk
+            preview-apks/SHA256SUMS.txt
