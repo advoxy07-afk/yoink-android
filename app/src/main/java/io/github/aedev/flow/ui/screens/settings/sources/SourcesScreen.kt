@@ -114,6 +114,7 @@ internal fun SourcesScreen(
 
     var showAddAddonDialog by remember { mutableStateOf(false) }
     var showAddJellyfinDialog by remember { mutableStateOf(false) }
+    var showAddSubsonicDialog by remember { mutableStateOf(false) }
     var showAddWebDavDialog by remember { mutableStateOf(false) }
     var showQobuzDialog by remember { mutableStateOf(false) }
     var showIndexDialog by remember { mutableStateOf(false) }
@@ -196,6 +197,7 @@ internal fun SourcesScreen(
                     OutlinedButton(onClick = { showAddAddonDialog = true }) { Text("+ HTTP Addon") }
                     OutlinedButton(onClick = { showQobuzDialog = true }) { Text("+ Qobuz") }
                     OutlinedButton(onClick = { showAddJellyfinDialog = true }) { Text("+ Jellyfin") }
+                    OutlinedButton(onClick = { showAddSubsonicDialog = true }) { Text("+ Navidrome") }
                     OutlinedButton(onClick = { showAddWebDavDialog = true }) { Text("+ WebDAV") }
                     OutlinedButton(onClick = { showIndexDialog = true }) { Text("Module Index") }
                 }
@@ -350,6 +352,19 @@ internal fun SourcesScreen(
         )
     }
 
+    if (showAddSubsonicDialog) {
+        AddSubsonicDialog(
+            onDismiss = { showAddSubsonicDialog = false },
+            onAdd = { url, name, username, password ->
+                registry.addSubsonic(url, name, username, password)
+                    .onSuccess { cfg ->
+                        statusMessage = "Added ${cfg.name} — tap refresh to verify."
+                        showAddSubsonicDialog = false
+                    }.onFailure { statusMessage = it.message ?: "Could not add Subsonic server." }
+            },
+        )
+    }
+
     if (showAddWebDavDialog) {
         AddWebDavDialog(
             onDismiss = { showAddWebDavDialog = false },
@@ -470,7 +485,7 @@ private fun SourceCard(
                     IconButton(onClick = onMoveDown, enabled = !isLast, modifier = Modifier.size(34.dp)) {
                         Icon(Icons.Rounded.ArrowDownward, contentDescription = "Lower priority", modifier = Modifier.size(18.dp))
                     }
-                    if (source.kind != SourceKind.LOCAL_FILES && source.kind != SourceKind.WEBDAV && source.kind != SourceKind.JELLYFIN) {
+                    if (source.kind != SourceKind.LOCAL_FILES && source.kind != SourceKind.WEBDAV && source.kind != SourceKind.JELLYFIN && source.kind != SourceKind.SUBSONIC) {
                         TextButton(onClick = onEditQuality, contentPadding = PaddingValues(horizontal = 8.dp)) {
                             Text("Quality", fontSize = 12.sp)
                         }
@@ -712,5 +727,67 @@ private fun QualityPreferenceDialog(
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
+}
+
+@Composable
+private fun AddSubsonicDialog(
+    onDismiss: () -> Unit,
+    onAdd: (url: String, name: String, username: String, password: String) -> Unit,
+) {
+    var serverUrl by remember { mutableStateOf("") }
+    var name by remember { mutableStateOf("") }
+    var username by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Add Navidrome / Subsonic") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "Connect any Subsonic 1.16+ or OpenSubsonic server (Navidrome, Gonic, Airsonic, LMS). Uses salted MD5 token auth — passwords are Keystore-sealed and never sent in plaintext.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(
+                    value = serverUrl,
+                    onValueChange = { serverUrl = it },
+                    label = { Text("Server URL (HTTPS or LAN HTTP)") },
+                    placeholder = { Text("https://music.example.com") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Display name (optional)") },
+                    placeholder = { Text("Home Navidrome") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = username,
+                    onValueChange = { username = it },
+                    label = { Text("Username") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = { Text("Password") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = serverUrl.isNotBlank() && username.isNotBlank() && password.isNotBlank(),
+                onClick = { onAdd(serverUrl.trim(), name.trim(), username.trim(), password) },
+            ) { Text("Add") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }

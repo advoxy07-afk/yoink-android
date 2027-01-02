@@ -58,6 +58,7 @@ jobs:
           --tests "com.music.bitchord.ui.*"
           --tests "io.github.aedev.flow.data.sources.*"
           --tests "io.github.aedev.flow.player.audio.fidelity.*"
+          --tests "io.github.aedev.flow.performance.*"
           --tests "io.github.aedev.flow.network.CleartextGuardTest"
           --tests "io.github.aedev.flow.ui.screens.crash.CrashSummaryTest"
           --tests "io.github.aedev.flow.ui.screens.settings.index.SettingsIndexTest"

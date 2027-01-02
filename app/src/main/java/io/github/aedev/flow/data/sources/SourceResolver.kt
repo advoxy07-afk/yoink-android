@@ -31,6 +31,7 @@ class SourceResolver(
     private val addonClient: AddonClient = AddonClient(),
     private val jioSaavnSource: JioSaavnSource = JioSaavnSource(),
     private val jellyfinClient: JellyfinMusicClient = JellyfinMusicClient(),
+    private val subsonicClient: SubsonicMusicClient = SubsonicMusicClient(),
     private val webDavClient: WebDavMusicClient = WebDavMusicClient(),
     private val qobuzClient: QobuzMusicClient = QobuzMusicClient(),
 ) {
@@ -75,6 +76,12 @@ class SourceResolver(
                     val token = registry.getAuthHeaderValue(source.id)
                     if (token.isNotBlank()) {
                         jellyfinClient.search(source, query, token).onSuccess(results::addAll)
+                    }
+                }
+                SourceKind.SUBSONIC -> {
+                    val password = registry.getAuthHeaderValue(source.id)
+                    if (source.username.isNotBlank() && password.isNotBlank()) {
+                        subsonicClient.search(source, query, password).onSuccess(results::addAll)
                     }
                 }
                 SourceKind.WEBDAV -> {
@@ -166,6 +173,17 @@ class SourceResolver(
                         return resolved
                     }
                 }
+                SourceKind.SUBSONIC -> {
+                    val password = registry.getAuthHeaderValue(source.id)
+                    if (source.username.isBlank() || password.isBlank()) continue
+                    val hits = subsonicClient.search(source, query, password, limit = 8).getOrNull().orEmpty()
+                    val best = pickBestMatch(hits, title, artist, expectedDurationSec) ?: continue
+                    val resolved = subsonicClient.resolveStream(source, best.trackId, password).getOrNull()
+                    if (resolved != null) {
+                        recordResolved(source, resolved)
+                        return resolved
+                    }
+                }
                 SourceKind.WEBDAV -> {
                     val password = registry.getAuthHeaderValue(source.id)
                     val hits = webDavClient.indexAudioTracks(source, password, query = title, maxTracks = 15).getOrNull().orEmpty()
@@ -222,6 +240,7 @@ class SourceResolver(
                     qobuzClient.resolveStream(source, trackId, creds)
                 }
                 SourceKind.JELLYFIN -> jellyfinClient.resolveStream(source, trackId, secret)
+                SourceKind.SUBSONIC -> subsonicClient.resolveStream(source, trackId, secret)
                 SourceKind.WEBDAV -> webDavClient.resolveStream(source, trackId, secret)
                 SourceKind.JIOSAAVN -> jioSaavnSource.resolveStream(source, trackId)
                 else -> Result.failure(UnsupportedOperationException("Source ${source.kind} uses native playback."))
@@ -230,7 +249,7 @@ class SourceResolver(
         return result
     }
 
-    /** Probes health / manifest version (supports HTTP Addons, Jellyfin, WebDAV, and Qobuz). */
+    /** Probes health / manifest version (supports HTTP Addons, Jellyfin, Subsonic, WebDAV, and Qobuz). */
     suspend fun probeAddon(sourceId: String): Result<String> {
         val source =
             registry.sources.value.firstOrNull { it.id == sourceId }
@@ -257,6 +276,12 @@ class SourceResolver(
                 val res = jellyfinClient.probeHealth(source, secret)
                 res.onSuccess { msg -> registry.updateProbeResult(source.id, true, msg) }
                     .onFailure { err -> registry.updateProbeResult(source.id, false, err.message ?: "Probe failed") }
+                res
+            }
+            SourceKind.SUBSONIC -> {
+                val res = subsonicClient.probeHealth(source, secret)
+                res.onSuccess { msg -> registry.updateProbeResult(source.id, true, msg) }
+                    .onFailure { err -> registry.updateProbeResult(source.id, false, err.message ?: "Subsonic probe failed") }
                 res
             }
             SourceKind.WEBDAV -> {

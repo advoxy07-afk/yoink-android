@@ -17,10 +17,11 @@ enum class SourceKind(
     ADDON("HTTP Addon Plugin", 0, true),
     QOBUZ("Qobuz (User Auth)", 1, true),
     JELLYFIN("Jellyfin Server", 2, true),
-    WEBDAV("WebDAV Music Library", 3, true),
-    JIOSAAVN("JioSaavn", 4, false),
-    YOUTUBE_MUSIC("YouTube Music", 5, false),
-    LOCAL_FILES("Local Files", 6, true),
+    SUBSONIC("Subsonic / Navidrome", 3, true),
+    WEBDAV("WebDAV Music Library", 4, true),
+    JIOSAAVN("JioSaavn", 5, false),
+    YOUTUBE_MUSIC("YouTube Music", 6, false),
+    LOCAL_FILES("Local Files", 7, true),
 }
 
 /** Honest audio quality tiers — never label a lossy stream as lossless or hi-res. */
