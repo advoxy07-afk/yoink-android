@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.os.PowerManager
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.collectAsState
@@ -18,21 +19,25 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import dagger.hilt.android.AndroidEntryPoint
+import io.github.aedev.flow.MainActivity
 import io.github.aedev.flow.data.local.AppFontPreferences
 import io.github.aedev.flow.data.local.LocalDataManager
+import io.github.aedev.flow.performance.PerformancePrefs
 import io.github.aedev.flow.player.EnhancedMusicPlayerManager
 import io.github.aedev.flow.service.LockScreenPlayerLauncher
 import io.github.aedev.flow.ui.startup.FlowTheme
 import io.github.aedev.flow.ui.startup.themeSettings
 import io.github.aedev.flow.ui.utils.AppMotionScale
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
- * The song over the lock screen (#1859): stock Android stopped drawing album art there in Android 11.
- * Opened by the music service when the screen turns off during music; it never leads into the app,
- * and it closes on unlock, when the queue is cleared, or when the music service stops.
+ * Yoink's immersive full-screen music player displayed over Android's native lock screen.
+ * Never replaces or bypasses the system keyguard (PIN/pattern/password/biometric);
+ * unlocking or launching Yoink always routes through [KeyguardManager.requestDismissKeyguard].
  */
 @AndroidEntryPoint
 class LockScreenPlayerActivity : ComponentActivity() {
@@ -42,20 +47,23 @@ class LockScreenPlayerActivity : ComponentActivity() {
     @Inject
     lateinit var motionScale: AppMotionScale
 
+    private val torchController by lazy { LockScreenTorchController(this) }
+
     private val screenEvents =
         object : BroadcastReceiver() {
             override fun onReceive(
                 context: Context,
                 intent: Intent,
             ) {
-                // A screen that comes on without a lock (none set, or within the lock delay) never
-                // reaches onResume's check while interactive, so the player stayed over the user's app.
                 if (intent.action == Intent.ACTION_USER_PRESENT || !keyguardLocked()) finish()
             }
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        LockScreenPrefs.ensureLoaded(applicationContext)
+        PerformancePrefs.ensureLoaded(applicationContext)
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(true)
             setTurnScreenOn(false)
@@ -63,41 +71,71 @@ class LockScreenPlayerActivity : ComponentActivity() {
             @Suppress("DEPRECATION")
             window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
         }
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+        )
         val screenFilter =
             IntentFilter().apply {
                 addAction(Intent.ACTION_USER_PRESENT)
                 addAction(Intent.ACTION_SCREEN_ON)
             }
         ContextCompat.registerReceiver(this, screenEvents, screenFilter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        observeKeepScreenAwake()
         finishWhenMusicStops()
+        torchController.start()
 
         val theme = LocalDataManager(applicationContext).themeSettings(appFontPreferences)
         motionScale.install(this)
         setContent {
             val settings = theme.collectAsState(initial = null).value ?: return@setContent
             FlowTheme(settings) {
-                LockScreenPlayerScreen(onUnlock = ::unlock)
+                LockScreenPlayerScreen(
+                    torchController = torchController,
+                    onUnlock = ::unlock,
+                    onOpenApp = ::unlockAndOpenYoink,
+                )
             }
         }
     }
 
     override fun onResume() {
         super.onResume()
-        // Woken without a lock (no lock screen, or within the lock delay): nothing to sit over.
+        torchController.start()
         finishIfUnlocked()
+    }
+
+    override fun onStop() {
+        torchController.stop()
+        super.onStop()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        // Some phones let a fingerprint unlock while this window covers the lock and send no
-        // USER_PRESENT; the window regains focus once the lock is gone (#2208).
         if (hasFocus) finishIfUnlocked()
     }
 
     override fun onDestroy() {
-        unregisterReceiver(screenEvents)
+        torchController.stop()
+        runCatching { unregisterReceiver(screenEvents) }
         super.onDestroy()
+    }
+
+    private fun observeKeepScreenAwake() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                LockScreenPrefs.settings
+                    .map { it.keepScreenAwake }
+                    .distinctUntilChanged()
+                    .collect { keepAwake ->
+                        if (keepAwake) {
+                            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        } else {
+                            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        }
+                    }
+            }
+        }
     }
 
     private fun finishWhenMusicStops() {
@@ -110,10 +148,10 @@ class LockScreenPlayerActivity : ComponentActivity() {
         }
     }
 
-    private fun keyguardLocked() = getSystemService(KeyguardManager::class.java).isKeyguardLocked
+    private fun keyguardLocked() = getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
 
     private fun finishIfUnlocked() {
-        val interactive = getSystemService(PowerManager::class.java).isInteractive
+        val interactive = getSystemService(PowerManager::class.java)?.isInteractive == true
         if (interactive && !keyguardLocked()) finish()
     }
 
@@ -122,14 +160,47 @@ class LockScreenPlayerActivity : ComponentActivity() {
             finish()
             return
         }
-        getSystemService(KeyguardManager::class.java).requestDismissKeyguard(
+        val keyguard = getSystemService(KeyguardManager::class.java) ?: run {
+            finish()
+            return
+        }
+        keyguard.requestDismissKeyguard(
             this,
             object : KeyguardManager.KeyguardDismissCallback() {
                 override fun onDismissSucceeded() = finish()
 
-                // Android answers with an error when there is no lock left to dismiss.
                 override fun onDismissError() {
                     if (!keyguardLocked()) finish()
+                }
+            },
+        )
+    }
+
+    private fun unlockAndOpenYoink() {
+        val launchApp: () -> Unit = {
+            val intent =
+                Intent(this, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    putExtra("open_music_player", true)
+                }
+            runCatching { startActivity(intent) }
+            finish()
+        }
+        if (!keyguardLocked()) {
+            launchApp()
+            return
+        }
+        val keyguard = getSystemService(KeyguardManager::class.java) ?: run {
+            finish()
+            return
+        }
+        keyguard.requestDismissKeyguard(
+            this,
+            object : KeyguardManager.KeyguardDismissCallback() {
+                override fun onDismissSucceeded() = launchApp()
+
+                override fun onDismissError() {
+                    if (!keyguardLocked()) launchApp()
                 }
             },
         )
