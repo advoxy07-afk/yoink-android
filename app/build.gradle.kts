@@ -62,10 +62,10 @@ android {
         targetSdk = 36
         versionCode =
             (project.findProperty("yoink.versionCode") as? String)?.toIntOrNull()
-                ?: 350
+                ?: 360
         versionName =
             (project.findProperty("yoink.versionName") as? String)?.takeIf { it.isNotBlank() }
-                ?: "3.5.0-yoink"
+                ?: "3.6.0-yoink"
 
         buildConfigField("int", "NIGHTLY_RUN", "0")
         buildConfigField("String", "APP_LANGUAGE_TAGS", "\"${(listOf("en") + translatedLocaleTags()).joinToString(",")}\"")

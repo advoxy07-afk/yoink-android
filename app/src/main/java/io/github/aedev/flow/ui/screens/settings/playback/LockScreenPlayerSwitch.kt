@@ -18,6 +18,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.aedev.flow.R
 import io.github.aedev.flow.ui.components.settings.isNew
 import io.github.aedev.flow.ui.components.shared.FlowSwitchRow
+import io.github.aedev.flow.ui.screens.lockscreen.LockScreenPrefs
 import io.github.aedev.flow.ui.screens.settings.index.PlaybackIndex
 import kotlinx.coroutines.flow.StateFlow
 
@@ -41,7 +42,10 @@ internal fun LockScreenPlayerSwitch(
     val permission =
         rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
             canDraw = Settings.canDrawOverlays(context)
-            if (canDraw) onCheckedChange(true)
+            if (canDraw) {
+                LockScreenPrefs.update(context) { it.copy(enabled = true) }
+                onCheckedChange(true)
+            }
         }
     val entry = PlaybackIndex.lockScreenPlayer
     FlowSwitchRow(
@@ -54,10 +58,12 @@ internal fun LockScreenPlayerSwitch(
         onCheckedChange = { on ->
             when {
                 !on -> {
+                    LockScreenPrefs.update(context) { it.copy(enabled = false) }
                     onCheckedChange(false)
                 }
 
                 canDraw -> {
+                    LockScreenPrefs.update(context) { it.copy(enabled = true) }
                     onCheckedChange(true)
                 }
 

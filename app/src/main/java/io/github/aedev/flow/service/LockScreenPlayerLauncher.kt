@@ -7,7 +7,10 @@ import android.content.IntentFilter
 import android.provider.Settings
 import android.util.Log
 import androidx.core.content.ContextCompat
+import io.github.aedev.flow.player.EnhancedMusicPlayerManager
+import io.github.aedev.flow.ui.screens.lockscreen.LockScreenLogic
 import io.github.aedev.flow.ui.screens.lockscreen.LockScreenPlayerActivity
+import io.github.aedev.flow.ui.screens.lockscreen.LockScreenPrefs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -15,12 +18,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
- * Opens [LockScreenPlayerActivity] when the screen turns off, only while the setting is on and music
- * plays. The screen-off receiver is registered just for that time, so nothing listens otherwise.
- * "Display over other apps" is what lets a service start an activity from the background.
+ * Opens [LockScreenPlayerActivity] when the screen turns off while enabled and either music is
+ * playing or "Show while paused" is turned on with an active track loaded.
+ * The screen-off receiver is registered only while armed, so nothing listens otherwise.
+ * "Display over other apps" is required on Android 10+ to launch an activity from a service.
  */
 internal class LockScreenPlayerLauncher(
     private val context: Context,
@@ -43,9 +48,26 @@ internal class LockScreenPlayerLauncher(
         scope: CoroutineScope,
         enabled: Flow<Boolean>,
     ) {
+        LockScreenPrefs.ensureLoaded(context)
         aliveState.value = true
+        val hasTrack =
+            EnhancedMusicPlayerManager.currentTrack
+                .map { it != null }
+                .distinctUntilChanged()
         scope.launch {
-            combine(enabled, playing) { on, isPlaying -> on && isPlaying }
+            combine(
+                enabled,
+                playing,
+                LockScreenPrefs.settings,
+                hasTrack,
+            ) { flowEnabled, isPlaying, lsSettings, trackLoaded ->
+                LockScreenLogic.shouldArmLauncher(
+                    enabled = flowEnabled || lsSettings.enabled,
+                    isPlaying = isPlaying,
+                    showWhilePaused = lsSettings.showWhilePaused,
+                    hasTrack = trackLoaded,
+                )
+            }
                 .distinctUntilChanged()
                 .collect(::arm)
         }
@@ -64,9 +86,14 @@ internal class LockScreenPlayerLauncher(
     private fun arm(armed: Boolean) {
         if (armed == registered || (armed && released)) return
         if (armed) {
-            ContextCompat.registerReceiver(context, screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED)
+            ContextCompat.registerReceiver(
+                context,
+                screenOff,
+                IntentFilter(Intent.ACTION_SCREEN_OFF),
+                ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
         } else {
-            context.unregisterReceiver(screenOff)
+            runCatching { context.unregisterReceiver(screenOff) }
         }
         registered = armed
     }

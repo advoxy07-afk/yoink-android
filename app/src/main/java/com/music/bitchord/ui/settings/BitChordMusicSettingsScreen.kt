@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Speed
@@ -81,6 +82,8 @@ import io.github.aedev.flow.performance.PerformanceScreen
 import io.github.aedev.flow.player.SleepTimerManager
 import io.github.aedev.flow.player.audio.fidelity.ReplayGainMode
 import io.github.aedev.flow.player.audio.fidelity.ReplayGainStore
+import io.github.aedev.flow.ui.screens.lockscreen.LockScreenPrefs
+import io.github.aedev.flow.ui.screens.lockscreen.LockScreenSettingsScreen
 import kotlinx.coroutines.delay
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -103,15 +106,18 @@ fun BitChordMusicSettingsScreen(
         BitChordMusicPrefs.ensureLoaded(context)
         ReplayGainStore.ensureLoaded(context)
         PerformancePrefs.ensureLoaded(context)
+        LockScreenPrefs.ensureLoaded(context)
     }
 
     val prefs by BitChordMusicPrefs.settings.collectAsState()
     val perfSettings by PerformancePrefs.settings.collectAsState()
+    val lockScreenSettings by LockScreenPrefs.settings.collectAsState()
     val replayGainMode by ReplayGainStore.mode.collectAsState()
     val replayGainPreamp by ReplayGainStore.preampDb.collectAsState()
 
     var searchQuery by remember { mutableStateOf("") }
     var showPerformanceDialog by remember { mutableStateOf(false) }
+    var showLockScreenDialog by remember { mutableStateOf(false) }
     var showSleepTimerDialog by remember { mutableStateOf(false) }
     var showResetConfirm by remember { mutableStateOf(false) }
 
@@ -243,6 +249,8 @@ fun BitChordMusicSettingsScreen(
             matches("now playing", "player", "quality", "badge", "lossless", "volume", "blur", "screen", "backdrop", "dim")
         val showPerfSection =
             matches("performance", "refresh", "hz", "60", "90", "120", "battery", "background", "frame", "jank", "profile")
+        val showLockScreenSection =
+            matches("lock screen", "lock", "clock", "flashlight", "torch", "canvas", "tall artwork", "awake", "ambient", "paused")
         val showAudioSection =
             matches("audio", "replaygain", "preamp", "normalization", "source", "plugin", "qobuz", "jellyfin", "subsonic", "navidrome", "webdav", "equalizer", "eq", "sleep", "timer")
         val showDiscoverySection =
@@ -253,15 +261,33 @@ fun BitChordMusicSettingsScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = navBottom + 28.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            if (showPerfSection) {
+            if (showPerfSection || showLockScreenSection) {
                 item {
-                    SettingsSection(title = "PERFORMANCE & BATTERY") {
-                        ActionRow(
-                            icon = Icons.Rounded.Speed,
-                            title = "Performance Centre",
-                            subtitle = "${perfSettings.profile.label} · Refresh rate: ${perfSettings.refreshRateTarget.shortLabel} · Frame diagnostics",
-                            onClick = { showPerformanceDialog = true },
-                        )
+                    SettingsSection(title = "DISPLAY & LOCK SCREEN") {
+                        if (showLockScreenSection) {
+                            ActionRow(
+                                icon = Icons.Rounded.Lock,
+                                title = "Lock Screen",
+                                subtitle =
+                                    if (lockScreenSettings.enabled) {
+                                        "On · ${lockScreenSettings.clockStyle.label} clock · ${if (lockScreenSettings.tallArtwork) "3:4 tall" else "Square"} artwork"
+                                    } else {
+                                        "Full-screen player, clock, Canvas, flashlight & Yoink shortcuts"
+                                    },
+                                onClick = { showLockScreenDialog = true },
+                            )
+                        }
+                        if (showLockScreenSection && showPerfSection) {
+                            HorizontalDivider(color = DividerColor, modifier = Modifier.padding(horizontal = 16.dp))
+                        }
+                        if (showPerfSection) {
+                            ActionRow(
+                                icon = Icons.Rounded.Speed,
+                                title = "Performance Centre",
+                                subtitle = "${perfSettings.profile.label} · Refresh rate: ${perfSettings.refreshRateTarget.shortLabel} · Frame diagnostics",
+                                onClick = { showPerformanceDialog = true },
+                            )
+                        }
                     }
                 }
             }
@@ -578,6 +604,15 @@ fun BitChordMusicSettingsScreen(
             properties = DialogProperties(usePlatformDefaultWidth = false),
         ) {
             PerformanceScreen(onBack = { showPerformanceDialog = false })
+        }
+    }
+
+    if (showLockScreenDialog) {
+        Dialog(
+            onDismissRequest = { showLockScreenDialog = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        ) {
+            LockScreenSettingsScreen(onBack = { showLockScreenDialog = false })
         }
     }
 
